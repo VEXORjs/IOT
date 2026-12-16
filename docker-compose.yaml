@@ -21,12 +21,14 @@ services:
         - "./certs:/mosquitto/certs:ro"
       entrypoint: >
         sh -c "
+        rm -f /tmp/passwd &&
         mosquitto_passwd -b -c /tmp/passwd edge_lab_01 edge_secret_pass &&
         mosquitto_passwd -b /tmp/passwd backend_api api_secret_pass &&
         chown mosquitto:mosquitto /tmp/passwd &&
         chmod 0600 /tmp/passwd &&
         exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
         "
+
 
   influxdb:
     image: influxdb:latest
@@ -59,7 +61,7 @@ services:
       - INFLUXDB_BUCKET=telemetry
       - INFLUXDB_TOKEN=labsentinel-super-secret-token
     volumes:
-      - "./grafana-data:/var/lib/grafana"
+      - "grafana-data:/var/lib/grafana"
       - "./grafana/provisioning:/etc/grafana/provisioning"
 
   backend_api:
@@ -106,3 +108,6 @@ services:
       - "./app-data:/app/data"
       - "./evidence:/app/evidence"
       - "./certs:/app/certs:ro"
+
+volumes:
+  grafana-data:
