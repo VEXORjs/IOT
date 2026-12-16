@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LabSentinel — Panel Użytkownika i Kontrola Dostępu</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.45;
+    }
+    .container { max-width: 1140px; margin: 0 auto; display: grid; gap: 18px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; padding-bottom: 8px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    header h1 { font-size: 1.35rem; font-weight: 700; }
+    .badge-net {
+      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      background: #064e3b; color: #6ee7b7; border: 1px solid #059669;
+    }
+    .badge-net.offline {
+      background: #7f1d1d; color: #fca5a5; border-color: #dc2626;
+    }
+
+    /* Sekcja 1: Wyświetlacz LCD i aktuatory */
+    .lcd-banner {
+      background: var(--card); border: 2px solid var(--card-border);
+      border-radius: 12px; padding: 18px;
+      display: grid; grid-template-columns: 1.2fr 1.8fr; gap: 18px; align-items: center;
+    }
+    @media (max-width: 820px) { .lcd-banner { grid-template-columns: 1fr; } }
+    .state-box {
+      padding: 18px; border-radius: 10px; text-align: center;
+      background: #0f172a; border: 2px solid var(--green);
+    }
+    .state-box .label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+    .state-box .value { font-size: 2rem; font-weight: 800; margin: 4px 0; letter-spacing: 1px; }
+    .state-box .desc { font-size: 0.9rem; color: var(--muted); }
+    .state-DISARMED { border-color: var(--green); }
+    .state-DISARMED .value { color: var(--green); }
+    .state-ARMED { border-color: var(--blue); }
+    .state-ARMED .value { color: var(--blue); }
+    .state-OCCUPIED { border-color: var(--amber); }
+    .state-OCCUPIED .value { color: var(--amber); }
+    .state-ALARM, .state-LOCKDOWN {
+      border-color: var(--red); animation: pulseRed 1.2s infinite;
+    }
+    .state-ALARM .value, .state-LOCKDOWN .value { color: var(--red); }
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 18px 4px rgba(239, 68, 68, 0.35); }
+    }
+
+    .actuators-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    }
+    @media (max-width: 600px) { .actuators-grid { grid-template-columns: repeat(2, 1fr); } }
+    .actuator {
+      background: #0f172a; border: 1px solid var(--card-border);
+      border-radius: 8px; padding: 12px; text-align: center;
+    }
+    .actuator .name { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .actuator .status { font-weight: 700; font-size: 1rem; }
+    .on-active { color: var(--green); }
+    .on-danger { color: var(--red); }
+    .on-off { color: var(--muted); }
+
+    /* Siatka główna: Terminal dostępu + Czujniki */
+    .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--card-border);
+      border-radius: 12px; padding: 18px;
+    }
+    .card h2 { font-size: 1.05rem; margin-bottom: 12px; color: #e2e8f0; }
+
+    /* Terminal RFID / PIN */
+    .terminal-screen {
+      background: #020617; border: 1px solid #334155; border-radius: 8px;
+      padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 12px;
+    }
+    .terminal-msg { color: #38bdf8; font-size: 0.92rem; min-height: 22px; }
+    .pin-dots {
+      font-size: 1.4rem; letter-spacing: 6px; color: #f8fafc;
+      margin-top: 6px; min-height: 28px;
+    }
+    .timer-wrap {
+      height: 6px; background: #1e293b; border-radius: 4px;
+      overflow: hidden; margin-top: 8px;
+    }
+    .timer-bar {
+      height: 100%; width: 0%; background: var(--amber); transition: width 0.1s linear;
+    }
+
+    .rfid-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 10px 14px;
+      font-weight: 600; font-size: 0.9rem; transition: opacity 0.15s, transform 0.05s;
+    }
+    button:hover { opacity: 0.92; }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: var(--blue); color: white; }
+    .btn-success { background: var(--green); color: #022c22; }
+    .btn-danger { background: var(--red); color: white; }
+    .btn-secondary { background: #334155; color: var(--text); }
+
+    .keypad {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      max-width: 280px; margin: 0 auto 14px;
+    }
+    .keypad button {
+      background: #0f172a; color: var(--text); border: 1px solid #334155;
+      padding: 12px; font-size: 1.1rem;
+    }
+    .keypad button.key-ok { background: var(--green); color: #022c22; border: none; }
+    .keypad button.key-clear { background: #475569; border: none; }
+
+    .control-bar {
+      border-top: 1px solid var(--card-border); padding-top: 14px; margin-top: 10px;
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    }
+    .ack-info { font-size: 0.85rem; color: var(--muted); width: 100%; margin-top: 4px; }
+
+    /* Czujniki */
+    .sensors-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .sensor-tile {
+      background: #0f172a; border: 1px solid var(--card-border);
+      border-radius: 8px; padding: 14px;
+    }
+    .sensor-tile .s-label { font-size: 0.82rem; color: var(--muted); }
+    .sensor-tile .s-val { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
+    .sensor-fault { color: var(--amber); font-size: 0.95rem !important; }
+
+    .motion-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .motion-pill {
+      display: flex; align-items: center; gap: 10px;
+      background: #0f172a; border: 1px solid var(--card-border);
+      border-radius: 8px; padding: 12px; font-size: 0.9rem;
+    }
+    .dot { width: 12px; height: 12px; border-radius: 50%; background: #475569; }
+    .dot.active { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+
+    /* Tabela alarmów */
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--card-border); }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+    .btn-mini { padding: 4px 8px; font-size: 0.78rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🛡️ LabSentinel — Lokalny Terminal Dostępu (<code>lab_01</code>)</h1>
+      <div id="netBadge" class="badge-net">🟢 WĘZEŁ ONLINE</div>
+    </header>
+
+    <!-- 1. Baner LCD + Aktuatory -->
+    <section class="lcd-banner">
+      <div id="stateBox" class="state-box state-DISARMED">
+        <div class="label">Aktualny stan systemu</div>
+        <div id="stateValue" class="value">ŁADOWANIE...</div>
+        <div id="stateDesc" class="desc">Oczekiwanie na dane z API</div>
+      </div>
+      <div class="actuators-grid">
+        <div class="actuator">
+          <div class="name">💡 Światło</div>
+          <div id="actLight" class="status">—</div>
+        </div>
+        <div class="actuator">
+          <div class="name">🌀 Wentylacja</div>
+          <div id="actVent" class="status">—</div>
+        </div>
+        <div class="actuator">
+          <div class="name">🚪 Bariera</div>
+          <div id="actBarrier" class="status">—</div>
+        </div>
+        <div class="actuator">
+          <div class="name">🚨 Syrena</div>
+          <div id="actSiren" class="status">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Kontrola dostępu + Czujniki -->
+    <div class="main-grid">
+      <!-- Lewa kolumna: Czytnik RFID, PIN i sterowanie -->
+      <section class="card">
+        <h2>🔑 Kontrola dostępu (Czytnik RFID + Klawiatura PIN)</h2>
+        <div class="terminal-screen">
+          <div id="termMsg" class="terminal-msg">Gotowy — przyłóż kartę RFID przy wejściu.</div>
+          <div id="pinDisplay" class="pin-dots"></div>
+          <div class="timer-wrap"><div id="timerBar" class="timer-bar"></div></div>
+        </div>
+
+        <div class="rfid-row">
+          <button class="btn-success" onclick="scanRfid('A1:B2:C3:D4:E5')">💳 Karta uprawniona (A1:B2...)</button>
+          <button class="btn-secondary" onclick="scanRfid('DE:AD:BE:EF:00')">🚫 Karta nieznana</button>
+        </div>
+
+        <div class="keypad">
+          <button onclick="pressKey('1')">1</button>
+          <button onclick="pressKey('2')">2</button>
+          <button onclick="pressKey('3')">3</button>
+          <button onclick="pressKey('4')">4</button>
+          <button onclick="pressKey('5')">5</button>
+          <button onclick="pressKey('6')">6</button>
+          <button onclick="pressKey('7')">7</button>
+          <button onclick="pressKey('8')">8</button>
+          <button onclick="pressKey('9')">9</button>
+          <button class="key-clear" onclick="clearPin()">C</button>
+          <button onclick="pressKey('0')">0</button>
+          <button class="key-ok" onclick="submitPin()">OK</button>
+        </div>
+
+        <div class="control-bar">
+          <button class="btn-primary" onclick="sendControl('ARM')">🛡️ Uzbrój system (ARM)</button>
+          <button class="btn-danger" onclick="sendControl('LOCKDOWN')">🔒 Blokada krytyczna (LOCKDOWN)</button>
+          <div id="ackStatus" class="ack-info">Komendy zdalne wysyłane przez MQTT TLS z potwierdzeniem ACK.</div>
+        </div>
+      </section>
+
+      <!-- Prawa kolumna: Telemetria środowiskowa -->
+      <section class="card">
+        <h2>🌡️ Warunki środowiskowe i detekcja ruchu</h2>
+        <div class="sensors-grid">
+          <div class="sensor-tile">
+            <div class="s-label">Temperatura</div>
+            <div id="valTemp" class="s-val">—</div>
+          </div>
+          <div class="sensor-tile">
+            <div class="s-label">Wilgotność</div>
+            <div id="valHum" class="s-val">—</div>
+          </div>
+          <div class="sensor-tile">
+            <div class="s-label">Natężenie światła</div>
+            <div id="valLights" class="s-val">—</div>
+          </div>
+          <div class="sensor-tile">
+            <div class="s-label">Poziom hałasu</div>
+            <div id="valNoise" class="s-val">—</div>
+          </div>
+        </div>
+
+        <div class="motion-row">
+          <div class="motion-pill">
+            <div id="dotCam" class="dot"></div>
+            <div>
+              <strong>Kamera (OpenCV)</strong>
+              <div id="txtCam" style="font-size:0.8rem; color:var(--muted)">Brak ruchu</div>
+            </div>
+          </div>
+          <div class="motion-pill">
+            <div id="dotPir" class="dot"></div>
+            <div>
+              <strong>Czujnik PIR</strong>
+              <div id="txtPir" style="font-size:0.8rem; color:var(--muted)">Brak obecności</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 3. Ostatnie incydenty i dowody MP4 -->
+    <section class="card">
+      <h2>🎥 Zarejestrowane incydenty alarmowe i integralność wideo (SHA-256)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Czas zdarzenia</th>
+            <th>Plik dowodowy</th>
+            <th>Skrót kryptograficzny SHA-256</th>
+            <th>Akcja</th>
+          </tr>
+        </thead>
+        <tbody id="alarmsBody">
+          <tr><td colspan="4" style="color:var(--muted)">Brak zarejestrowanych alarmów.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const LAB_ID = "lab_01";
+    let pinBuffer = "";
+    let countdownTimer = null;
+
+    const STATE_DESCRIPTIONS = {
+      BOOT: "Uruchamianie podsystemów węzła",
+      DISARMED: "Laboratorium otwarte — dostęp swobodny",
+      ARMED: "System uzbrojony — aktywny nadzór czujników",
+      OCCUPIED: "Wykryto obecność w strefie chronionej!",
+      ALARM: "ALARM! Naruszenie strefy lub błąd autoryzacji",
+      LOCKDOWN: "BLOKADA KRYTYCZNA — wszystkie przejścia zaryglowane"
+    };
+
+    const FALLBACK_ACTUATORS = {
+      BOOT:     { light_relay: false, ventilation_relay: false, barrier: "CLOSED", siren_strobe: false },
+      DISARMED: { light_relay: true,  ventilation_relay: true,  barrier: "OPEN",   siren_strobe: false },
+      ARMED:    { light_relay: false, ventilation_relay: false, barrier: "CLOSED", siren_strobe: false },
+      OCCUPIED: { light_relay: true,  ventilation_relay: true,  barrier: "CLOSED", siren_strobe: false },
+      ALARM:    { light_relay: true,  ventilation_relay: false, barrier: "LOCKED", siren_strobe: true  },
+      LOCKDOWN: { light_relay: false, ventilation_relay: false, barrier: "LOCKED", siren_strobe: true  }
+    };
+
+    function formatSensor(val, unit) {
+      if (val === null || val === undefined) {
+        return `<span class="sensor-fault">⚠️ Awaria czujnika</span>`;
+      }
+      return `${Number(val).toFixed(1)} ${unit}`;
+    }
+
+    function updateActuators(act) {
+      const elLight = document.getElementById("actLight");
+      elLight.textContent = act.light_relay ? "ON" : "OFF";
+      elLight.className = "status " + (act.light_relay ? "on-active" : "on-off");
+
+      const elVent = document.getElementById("actVent");
+      elVent.textContent = act.ventilation_relay ? "ON" : "OFF";
+      elVent.className = "status " + (act.ventilation_relay ? "on-active" : "on-off");
+
+      const elBar = document.getElementById("actBarrier");
+      elBar.textContent = act.barrier;
+      elBar.className = "status " + (act.barrier === "LOCKED" ? "on-danger" : (act.barrier === "OPEN" ? "on-active" : "on-off"));
+
+      const elSiren = document.getElementById("actSiren");
+      elSiren.textContent = act.siren_strobe ? "AKTYWNA" : "OFF";
+      elSiren.className = "status " + (act.siren_strobe ? "on-danger" : "on-off");
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch(`/api/status/${LAB_ID}`);
+        const data = await res.json();
+
+        const netBadge = document.getElementById("netBadge");
+        if (data.online) {
+          netBadge.textContent = "🟢 WĘZEŁ ONLINE";
+          netBadge.className = "badge-net";
+        } else {
+          netBadge.textContent = "🔴 WĘZEŁ OFFLINE (Bufor SQLite)";
+          netBadge.className = "badge-net offline";
+        }
+
+        const st = data.state || "DISARMED";
+        const box = document.getElementById("stateBox");
+        box.className = `state-box state-${st}`;
+        document.getElementById("stateValue").textContent = st;
+        document.getElementById("stateDesc").textContent = STATE_DESCRIPTIONS[st] || "";
+
+        const act = data.actuators || FALLBACK_ACTUATORS[st] || FALLBACK_ACTUATORS.DISARMED;
+        updateActuators(act);
+
+        const s = data.sensors || {};
+        document.getElementById("valTemp").innerHTML = formatSensor(s.temperature, "°C");
+        document.getElementById("valHum").innerHTML = formatSensor(s.humidity, "%");
+        document.getElementById("valLights").innerHTML = formatSensor(s.lights, "lx");
+        document.getElementById("valNoise").innerHTML = formatSensor(s.noise, "dB");
+
+        const camOn = s.motion_camera === 1;
+        document.getElementById("dotCam").className = "dot" + (camOn ? " active" : "");
+        document.getElementById("txtCam").textContent = s.motion_camera == null ? "Błąd odczytu" : (camOn ? "WYKRYTO RUCH (1)" : "Brak ruchu (0)");
+
+        const pirOn = s.presence_pir === 1;
+        document.getElementById("dotPir").className = "dot" + (pirOn ? " active" : "");
+        document.getElementById("txtPir").textContent = s.presence_pir == null ? "Błąd odczytu" : (pirOn ? "WYKRYTO OBECNOŚĆ (1)" : "Brak obecności (0)");
+      } catch (err) {
+        const netBadge = document.getElementById("netBadge");
+        netBadge.textContent = "🔴 BRAK POŁĄCZENIA Z API";
+        netBadge.className = "badge-net offline";
+      }
+    }
+
+    async function fetchAlarms() {
+      try {
+        const res = await fetch("/api/alarms");
+        const data = await res.json();
+        const list = data.alarms || [];
+        const tbody = document.getElementById("alarmsBody");
+        if (!Array.isArray(list) || list.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted)">Brak zarejestrowanych alarmów.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = list.slice(0, 8).map(item => {
+          const dt = item.timestamp ? new Date(item.timestamp * 1000).toLocaleString("pl-PL") : "—";
+          const ev = item.evidence || {};
+          const file = ev.evidence_file || item.video_file || item.file || "—";
+          const hash = ev.sha256 || item.sha256 || "—";
+          const shortHash = hash.length > 20 ? hash.slice(0, 16) + "..." + hash.slice(-8) : hash;
+          return `
+            <tr>
+              <td>${dt}</td>
+              <td class="mono">${file}</td>
+              <td class="mono" title="${hash}">${shortHash}</td>
+              <td><button class="btn-secondary btn-mini" onclick="navigator.clipboard.writeText('${hash}')">Kopiuj SHA-256</button></td>
+            </tr>
+          `;
+        }).join("");
+      } catch (_) {}
+    }
+
+    function startCountdown() {
+      clearInterval(countdownTimer);
+      let left = 10.0;
+      const bar = document.getElementById("timerBar");
+      bar.style.width = "100%";
+      countdownTimer = setInterval(() => {
+        left -= 0.1;
+        if (left <= 0) {
+          clearInterval(countdownTimer);
+          bar.style.width = "0%";
+          document.getElementById("termMsg").textContent = "⏰ Czas na wpisanie kodu PIN upłynął! System przechodzi w ALARM.";
+          clearPin();
+          fetchStatus();
+        } else {
+          bar.style.width = `${(left / 10.0) * 100}%`;
+          document.getElementById("termMsg").textContent = `Karta zeskanowana — wpisz PIN i kliknij OK (${left.toFixed(1)} s)`;
+        }
+      }, 100);
+    }
+
+    function stopCountdown() {
+      clearInterval(countdownTimer);
+      document.getElementById("timerBar").style.width = "0%";
+    }
+
+    async function scanRfid(uid) {
+      clearPin();
+      document.getElementById("termMsg").textContent = `Skanowanie karty ${uid}...`;
+      const res = await sendControl("RFID", { uid });
+      if (res && uid === "A1:B2:C3:D4:E5") {
+        startCountdown();
+      } else {
+        stopCountdown();
+        document.getElementById("termMsg").textContent = `🚫 Nieznana karta (${uid}) — wyzwolono ALARM!`;
+      }
+      setTimeout(fetchStatus, 300);
+      setTimeout(fetchAlarms, 800);
+    }
+
+    function pressKey(digit) {
+      if (pinBuffer.length < 6) {
+        pinBuffer += digit;
+        document.getElementById("pinDisplay").textContent = "•".repeat(pinBuffer.length);
+      }
+    }
+
+    function clearPin() {
+      pinBuffer = "";
+      document.getElementById("pinDisplay").textContent = "";
+    }
+
+    async function submitPin() {
+      if (!pinBuffer) return;
+      const entered = pinBuffer;
+      clearPin();
+      stopCountdown();
+      document.getElementById("termMsg").textContent = "Weryfikacja kodu PIN...";
+      await sendControl("PIN", { pin: entered });
+      if (entered === "4321") {
+        document.getElementById("termMsg").textContent = "✅ Autoryzacja poprawna — system rozbrojony (DISARMED).";
+      } else {
+        document.getElementById("termMsg").textContent = "❌ Błędny kod PIN — wyzwolono ALARM!";
+      }
+      setTimeout(fetchStatus, 350);
+      setTimeout(fetchAlarms, 800);
+    }
+
+    async function sendControl(action, extra = {}) {
+      const ackEl = document.getElementById("ackStatus");
+      try {
+        const res = await fetch("/api/command", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lab_id: LAB_ID, action, ...extra })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          ackEl.textContent = `✅ Komenda ${action} wykonana (ACK w ${data.latency_ms ?? "<50"} ms)`;
+          setTimeout(fetchStatus, 250);
+          return data;
+        } else {
+          ackEl.textContent = `⚠️ Błąd komendy ${action}: ${data.detail || res.status}`;
+        }
+      } catch (e) {
+        ackEl.textContent = `❌ Błąd sieci podczas wysyłania komendy ${action}.`;
+      }
+      return null;
+    }
+
+    fetchStatus();
+    fetchAlarms();
+    setInterval(fetchStatus, 2000);
+    setInterval(fetchAlarms, 4000);
+  </script>
+</body>
+</html>

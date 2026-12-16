@@ -1,0 +1,85 @@
+{
+  "title": "LabSentinel - Monitoring",
+  "uid": "labsentinel-main",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Temperatura i Wilgotność",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"temperature\" or r[\"_field\"] == \"humidity\")"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Detekcja obecności (Kamera + PIR)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"motion_camera\" or r[\"_field\"] == \"presence_pir\")"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Natężenie oświetlenia (Lights)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lux"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"lights\")"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Poziom hałasu (Noise)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dB"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"noise\")"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Zmiany stanów i alarmy",
+      "type": "table",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"security_events\") |> filter(fn: (r) => r[\"_field\"] == \"state\")"
+        }
+      ]
+    }
+  ]
+}

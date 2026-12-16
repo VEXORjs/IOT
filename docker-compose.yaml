@@ -1,37 +1,108 @@
 services:
-  mqtt:
-    image: eclipse-mosquitto:latest
-    container_name: mqtt
-    restart: unless-stopped
-    ports:
-      - "1883:1883"
+  init_setup:
+    build: "."
+    container_name: init_setup
+    command: ["python", "init_security.py"]
     volumes:
-      - "./config/mosquitto.conf:/mosquitto/config/mosquitto.conf"
-      - "./config/passwd:/mosquitto/config/passwd"
-      - "./config/acl:/mosquitto/config/acl"
-  
+      - "./certs:/app/certs"
+      - "./mqtt_config:/app/mqtt_config"
+
+  mqtt:
+      image: eclipse-mosquitto:latest
+      container_name: mqtt
+      restart: unless-stopped
+      depends_on:
+        init_setup:
+          condition: service_completed_successfully
+      ports:
+        - "8883:8883"
+      volumes:
+        - "./mqtt_config:/mosquitto/config:ro"
+        - "./certs:/mosquitto/certs:ro"
+      entrypoint: >
+        sh -c "
+        mosquitto_passwd -b -c /tmp/passwd edge_lab_01 edge_secret_pass &&
+        mosquitto_passwd -b /tmp/passwd backend_api api_secret_pass &&
+        chown mosquitto:mosquitto /tmp/passwd &&
+        chmod 0600 /tmp/passwd &&
+        exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
+        "
+
   influxdb:
     image: influxdb:latest
     container_name: influxdb
     restart: unless-stopped
     ports:
       - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=adminpassword123
+      - DOCKER_INFLUXDB_INIT_ORG=labsentinel_org
+      - DOCKER_INFLUXDB_INIT_BUCKET=telemetry
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=labsentinel-super-secret-token
     volumes:
       - "./influxdb-data:/var/lib/influxdb2"
-  
+
   grafana:
     image: grafana/grafana:latest
     container_name: grafana
     restart: unless-stopped
+    depends_on:
+      - influxdb
     ports:
       - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - INFLUXDB_ORG=labsentinel_org
+      - INFLUXDB_BUCKET=telemetry
+      - INFLUXDB_TOKEN=labsentinel-super-secret-token
     volumes:
       - "./grafana-data:/var/lib/grafana"
+      - "./grafana/provisioning:/etc/grafana/provisioning"
+
+  backend_api:
+    build: "."
+    container_name: backend_api
+    restart: unless-stopped
+    command: ["uvicorn", "backend_api:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      init_setup:
+        condition: service_completed_successfully
+      influxdb:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    environment:
+      - MQTT_HOST=mqtt
+      - MQTT_PORT=8883
+      - MQTT_USER=backend_api
+      - MQTT_PASS=api_secret_pass
+      - MQTT_CA_CERT=/app/certs/ca.crt
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=labsentinel-super-secret-token
+      - INFLUXDB_ORG=labsentinel_org
+      - INFLUXDB_BUCKET=telemetry
+    volumes:
+      - "./certs:/app/certs:ro"
 
   labsentinel_app:
     build: "."
-    depends_on:
-      - mqtt
+    container_name: labsentinel_app
     restart: unless-stopped
+    command: ["python", "-u", "labsentinel_node.py"]
+    depends_on:
+      init_setup:
+        condition: service_completed_successfully
+    environment:
+      - LAB_ID=lab_01
+      - MQTT_HOST=mqtt
+      - MQTT_PORT=8883
+      - MQTT_USER=edge_lab_01
+      - MQTT_PASS=edge_secret_pass
+      - MQTT_CA_CERT=/app/certs/ca.crt
     volumes:
       - "./app-data:/app/data"
+      - "./evidence:/app/evidence"
+      - "./certs:/app/certs:ro"

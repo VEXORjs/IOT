@@ -12,3 +12,11 @@ grafana-data/
 .vscode/
 .idea/
 .DS_Store
+auth_config.json
+/.venv/
+/app-data/
+/certs/
+/evidence/
+/grafana-data/
+/influxdb-data/
+/mqtt_config/

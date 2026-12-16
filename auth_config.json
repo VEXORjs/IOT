@@ -1,8 +1,8 @@
 {
-    "whitelist_rfid": {
-        "A1:B2:C3:D4:E5": "Zaufany Pracownik1"
-    },
-    "valid_pins": {
-        "A1:B2:C3:D4:E5": "4321"
-    }
+  "whitelist_rfid": {
+    "A1:B2:C3:D4:E5": "Zaufany Pracownik1"
+  },
+  "valid_pins_hashed": {
+    "A1:B2:C3:D4:E5": "labsentinel_v1$8079c6d429891f925f76e2040a480b77694f1eb9410637a5897f1bd019be989c"
+  }
 }
