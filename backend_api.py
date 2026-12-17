@@ -22,6 +22,8 @@ INFLUX_TOKEN = os.getenv("INFLUXDB_TOKEN", "labsentinel-super-secret-token")
 INFLUX_ORG = os.getenv("INFLUXDB_ORG", "labsentinel_org")
 INFLUX_BUCKET = os.getenv("INFLUXDB_BUCKET", "telemetry")
 
+ALLOWED_SENSOR_KEYS = {"temperature", "humidity", "lights", "noise", "motion_camera", "presence_pir"}
+
 latest_status: dict[str, dict] = {}
 alarm_history: list[dict] = []
 pending_commands: dict[str, asyncio.Future] = {}
@@ -41,7 +43,7 @@ def save_to_influx(measurement: str, lab_id: str, ts: float, fields: dict, tags:
     added = False
     for k, v in fields.items():
         if v is not None:
-            point.field(k, float(v) if isinstance(v, (int, float)) else str(v))
+            point.field(k, float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v))
             added = True
     if added:
         try:
@@ -119,15 +121,24 @@ app = FastAPI(title="LabSentinel API", lifespan=lifespan)
 
 class CommandRequest(BaseModel):
     lab_id: str = "lab_01"
-    action: str = Field(..., pattern="^(ARM|LOCKDOWN|RFID|PIN)$")
+    action: str = Field(..., pattern="^(ARM|LOCKDOWN|RESET|RFID|PIN|SET_SENSORS|RESET_SENSORS)$")
     uid: str | None = None
     pin: str | None = None
+    sensors: dict[str, float | int | None] | None = None
+    freeze: bool = True
+    freeze_keys: list[str] | None = None
     timeout_sec: float = Field(default=2.0, ge=0.1, le=10.0)
 
 
 @app.get("/", include_in_schema=False)
 def serve_frontend():
-    return FileResponse(os.path.join(os.path.dirname(__file__), "index.html"))
+    return FileResponse(
+        os.path.join(os.path.dirname(__file__), "index.html"),
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+        },
+    )
 
 
 @app.get("/api/health")
@@ -156,14 +167,29 @@ async def command(cmd: CommandRequest):
         raise HTTPException(status_code=503, detail="Broker MQTT niedostępny.")
 
     cmd_id = str(uuid.uuid4())
-    fut = asyncio.get_running_loop().create_future()
-    pending_commands[cmd_id] = fut
+    mqtt_payload: dict = {"action": cmd.action, "cmd_id": cmd_id}
 
-    mqtt_payload = {"action": cmd.action, "cmd_id": cmd_id}
     if cmd.uid is not None:
         mqtt_payload["uid"] = cmd.uid
     if cmd.pin is not None:
         mqtt_payload["pin"] = cmd.pin
+    if cmd.action == "SET_SENSORS":
+        if not cmd.sensors and not cmd.freeze_keys:
+            raise HTTPException(status_code=400, detail="Podaj 'sensors' i/lub 'freeze_keys' dla SET_SENSORS.")
+        if cmd.sensors:
+            invalid_keys = set(cmd.sensors) - ALLOWED_SENSOR_KEYS
+            if invalid_keys:
+                raise HTTPException(status_code=400, detail=f"Nieznane czujniki: {sorted(invalid_keys)}")
+            mqtt_payload["sensors"] = cmd.sensors
+        if cmd.freeze_keys:
+            invalid_freeze = set(cmd.freeze_keys) - ALLOWED_SENSOR_KEYS
+            if invalid_freeze:
+                raise HTTPException(status_code=400, detail=f"Nieznane czujniki w freeze_keys: {sorted(invalid_freeze)}")
+            mqtt_payload["freeze_keys"] = cmd.freeze_keys
+        mqtt_payload["freeze"] = cmd.freeze
+
+    fut = asyncio.get_running_loop().create_future()
+    pending_commands[cmd_id] = fut
 
     t0 = time.perf_counter()
     mqtt_client.publish(f"labs/{cmd.lab_id}/control", json.dumps(mqtt_payload), qos=1)

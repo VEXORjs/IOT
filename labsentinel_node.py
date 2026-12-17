@@ -19,7 +19,7 @@ def hash_pin(pin: str, salt: str = "labsentinel_v1") -> str:
 
 
 class VideoMotionDetector:
-    """Detekcja ruchu z pliku MP4 + zapis klipu dowodowego z hashem SHA-256 w stanie ALARM."""
+    """Detekcja ruchu z pliku MP4 (na żądanie) + zapis klipu dowodowego z hashem SHA-256 w stanie ALARM."""
 
     def __init__(self, video_path="people-detection.mp4", buffer_frames=45, evidence_dir="evidence"):
         self.evidence_dir = evidence_dir
@@ -28,7 +28,6 @@ class VideoMotionDetector:
         fps = self.cap.get(cv2.CAP_PROP_FPS) if self.cap.isOpened() else 15.0
         self.fps = fps if 1.0 <= fps <= 120.0 else 15.0
         total_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT)) if self.cap.isOpened() else 0
-        # Dla realnych nagrań skaczemy co ~0.25 s; dla krótkich klipów testowych (<=20 klatek) czytamy co 1 klatkę
         self.frame_step = max(1, int(round(self.fps * 0.25))) if total_frames > 20 else 1
         self.prev_frame = None
         self.frame_buffer = deque(maxlen=buffer_frames)
@@ -48,13 +47,12 @@ class VideoMotionDetector:
         return frame if ret else None
 
     def read_motion(self):
+        """Dostępne do wywołania na żądanie — nie jest już uruchamiane w pętli tła."""
         with self.lock:
             frame = self._next_frame()
             if frame is None:
                 return 0
             self.frame_buffer.append(frame.copy())
-            if random.random() < 0.05:
-                return None
 
             h, w = frame.shape[:2]
             scale = 320.0 / max(w, 1)
@@ -155,6 +153,20 @@ class OfflineBuffer:
 
 class LabSentinelNode:
     states = ["BOOT", "DISARMED", "ARMED", "OCCUPIED", "ALARM", "LOCKDOWN"]
+    SENSOR_KEYS = {"temperature", "humidity", "lights", "noise", "motion_camera", "presence_pir"}
+
+    # (wartość docelowa, rozrzut pasywny) — temperatura i wilgotność nie są zmieniane przez stany
+    STATE_SENSOR_PROFILES = {
+        "BOOT": {"lights": (0.0, 0.0), "noise": (25.0, 0.5)},
+        "DISARMED": {"lights": (400.0, 3.0), "noise": (45.0, 1.5)},
+        "ARMED": {"lights": (0.0, 0.0), "noise": (28.0, 1.0)},
+        "OCCUPIED": {"lights": (450.0, 3.0), "noise": (55.0, 2.5)},
+        "ALARM": {"lights": (500.0, 3.0), "noise": (92.0, 2.0)},
+        "LOCKDOWN": {"lights": (0.0, 0.0), "noise": (22.0, 0.6)},
+    }
+    DEFAULT_ENV_BASELINES = {"temperature": 22.0, "humidity": 45.0}
+    # (odchylenie pojedynczego kroku, maksymalne odchylenie od bazy)
+    ENV_DRIFT_CONFIG = {"temperature": (0.08, 0.8), "humidity": (0.20, 2.0)}
 
     def __init__(
         self,
@@ -182,6 +194,9 @@ class LabSentinelNode:
         self.buffer = OfflineBuffer(db_path or os.path.join(base_data, "buffer.db"))
         self.video = VideoMotionDetector(video_path=video_path, evidence_dir=base_ev)
         self.actuators = {"light_relay": False, "ventilation_relay": False, "barrier": "CLOSED", "siren_strobe": False}
+        self.env_baselines = dict(self.DEFAULT_ENV_BASELINES)
+        self.frozen_sensors: set[str] = set()
+        self.sensors = self._default_sensors()
 
         self.machine = Machine(model=self, states=self.states, initial="BOOT", after_state_change="_on_state_change")
         self.machine.add_transition("system_ready", "BOOT", "DISARMED")
@@ -198,7 +213,6 @@ class LabSentinelNode:
         self.auth_timer = None
         self._load_auth(config_path)
 
-        # Unikalny client_id + clean_session=True zapobiega konfliktom sesji przy wielokrotnym uruchamianiu
         client_id = f"LabSentinel_{self.lab_id}_{int(self.boot_ts * 1000)}"
         self.client = mqtt.Client(client_id=client_id, clean_session=True)
         self.client.on_connect = self.on_connect
@@ -207,13 +221,23 @@ class LabSentinelNode:
 
         self.system_ready()
 
+    @staticmethod
+    def _default_sensors() -> dict:
+        return {
+            "temperature": 22.0,
+            "humidity": 45.0,
+            "lights": 400.0,
+            "noise": 45.0,
+            "motion_camera": 0,
+            "presence_pir": 0,
+        }
+
     def _load_auth(self, config_path: str):
         try:
             with open(config_path, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
             self.whitelist = cfg.get("whitelist_rfid", {})
             self.pins_hashed = cfg.get("valid_pins_hashed", {})
-            # Obsługa ewentualnego starszego formatu valid_pins
             for uid, raw_pin in cfg.get("valid_pins", {}).items():
                 self.pins_hashed.setdefault(uid, hash_pin(raw_pin))
         except FileNotFoundError:
@@ -238,26 +262,67 @@ class LabSentinelNode:
         }
         self.actuators = mapping[self.state]
 
+    def _sync_sensors_to_state(self):
+        """Ustawia oczekiwane wartości lights/noise dla stanu; temperature i humidity zostają bez zmian."""
+        profile = self.STATE_SENSOR_PROFILES[self.state]
+        for key in ("lights", "noise"):
+            self.frozen_sensors.discard(key)
+            self.sensors[key] = profile[key][0]
+        if self.state in ("DISARMED", "ARMED"):
+            self.sensors["motion_camera"] = 0
+            self.sensors["presence_pir"] = 0
+
+    def _apply_passive_drift(self):
+        """Pasywne lekkie wahania dla niezamrożonych czujników środowiskowych (bez losowania ruchu i awarii)."""
+        for key, (step_std, max_dev) in self.ENV_DRIFT_CONFIG.items():
+            if key in self.frozen_sensors or self.sensors.get(key) is None:
+                continue
+            base = self.env_baselines[key]
+            nxt = self.sensors[key] + random.gauss(0.0, step_std)
+            nxt = max(base - max_dev, min(base + max_dev, nxt))
+            self.sensors[key] = round(nxt, 2)
+
+        profile = self.STATE_SENSOR_PROFILES[self.state]
+        for key in ("lights", "noise"):
+            if key in self.frozen_sensors or self.sensors.get(key) is None:
+                continue
+            target, spread = profile[key]
+            val = target if spread == 0.0 else max(0.0, random.gauss(target, spread))
+            self.sensors[key] = round(val, 2)
+
+    def _publish_sensors(self):
+        payload = {"timestamp": time.time(), **self.sensors}
+        self._send(f"labs/{self.lab_id}/hardware/environment", payload, critical=False)
+
     def _render_lcd(self):
         net = "ONLINE" if self.is_connected else "OFFLINE"
-        print(f"[LCD | {net}] STAN: {self.state} | BARIERA: {self.actuators['barrier']} | SYRENA: {self.actuators['siren_strobe']}")
+        frozen = ",".join(sorted(self.frozen_sensors)) if self.frozen_sensors else "-"
+        print(
+            f"[LCD | {net}] STAN: {self.state} | BARIERA: {self.actuators['barrier']} | "
+            f"LUX: {self.sensors['lights']} | dB: {self.sensors['noise']} | "
+            f"T: {self.sensors['temperature']}°C | H: {self.sensors['humidity']}% | "
+            f"CAM: {self.sensors['motion_camera']} | PIR: {self.sensors['presence_pir']} | FROZEN: {frozen}"
+        )
 
     def _on_state_change(self):
-        self._update_actuators()
-        self._render_lcd()
-        self._send(
-            f"labs/{self.lab_id}/events/state",
-            {"timestamp": time.time(), "state": self.state, "actuators": self.actuators},
-            critical=True,
-            retain=True,
-        )
-        if self.state == "ALARM":
-            evidence = self.video.save_alarm_clip()
+        with self.lock:
+            self._update_actuators()
+            self._sync_sensors_to_state()
+            self._render_lcd()
             self._send(
-                f"labs/{self.lab_id}/events/alarm",
-                {"timestamp": time.time(), "event": "ALARM_TRIGGERED", "state": self.state, "evidence": evidence},
+                f"labs/{self.lab_id}/events/state",
+                {"timestamp": time.time(), "state": self.state, "actuators": self.actuators},
                 critical=True,
+                retain=True,
             )
+            self._publish_sensors()
+            if self.state == "ALARM":
+                evidence = self.video.save_alarm_clip()
+                self._send(
+                    f"labs/{self.lab_id}/events/alarm",
+                    {"timestamp": time.time(), "event": "ALARM_TRIGGERED", "state": self.state, "evidence": evidence},
+                    critical=True,
+                )
 
     def _send(self, topic: str, payload_dict: dict, critical: bool = False, retain: bool = False):
         if self.is_connected:
@@ -279,14 +344,15 @@ class LabSentinelNode:
             self.is_connected = True
             self.client.subscribe(f"labs/{self.lab_id}/control")
             self.buffer.flush(self.client)
-            # Natychmiast nadpisuje ewentualny zaległy stan ALARM/LOCKDOWN w brokerze MQTT
-            self._send(
-                f"labs/{self.lab_id}/events/state",
-                {"timestamp": time.time(), "state": self.state, "actuators": self.actuators},
-                critical=True,
-                retain=True,
-            )
-            self._render_lcd()
+            with self.lock:
+                self._send(
+                    f"labs/{self.lab_id}/events/state",
+                    {"timestamp": time.time(), "state": self.state, "actuators": self.actuators},
+                    critical=True,
+                    retain=True,
+                )
+                self._publish_sensors()
+                self._render_lcd()
 
     def on_disconnect(self, client, userdata, rc):
         self.is_connected = False
@@ -298,7 +364,6 @@ class LabSentinelNode:
         except json.JSONDecodeError:
             return
 
-        # Ignoruj przeterminowane komendy wysłane przed bieżącym uruchomieniem węzła
         cmd_ts = data.get("timestamp")
         if cmd_ts is not None and float(cmd_ts) < (self.boot_ts - 1.0):
             return
@@ -306,29 +371,51 @@ class LabSentinelNode:
         if msg.topic == f"labs/{self.lab_id}/control":
             self.handle_control_commands(data)
 
-    def _fault(self, fn):
-        return None if random.random() < 0.05 else fn()
-
-    def generate_readings(self) -> dict:
-        return {
-            "timestamp": time.time(),
-            "temperature": self._fault(lambda: round(random.gauss(22.0, 0.5), 2)),
-            "humidity": self._fault(lambda: round(random.gauss(45.0, 1.0), 2)),
-            "lights": self._fault(lambda: round(random.gauss(400.0, 5.0), 2)),
-            "noise": self._fault(lambda: round(random.gauss(50.0, 5.0), 2)),
-            "motion_camera": self.video.read_motion(),
-            "presence_pir": self._fault(lambda: 1 if random.random() < 0.1 else 0),
-        }
-
     def check_presence(self, data: dict) -> bool:
         return data.get("motion_camera") == 1 and data.get("presence_pir") == 1
 
-    def process_sensor_data(self, data: dict):
+    def _parse_sensor_patch(self, data: dict) -> dict:
+        parsed = {}
+        for key, val in data.items():
+            if key not in self.SENSOR_KEYS:
+                continue
+            if val is None:
+                parsed[key] = None
+            elif isinstance(val, bool):
+                raise ValueError(f"Nieprawidłowy typ bool dla '{key}'.")
+            elif key in ("motion_camera", "presence_pir"):
+                parsed[key] = 1 if int(val) else 0
+            else:
+                parsed[key] = round(float(val), 2)
+        return parsed
+
+    def process_sensor_data(self, data: dict, freeze: bool = True, freeze_keys: list[str] | None = None):
         with self.lock:
-            payload = {"timestamp": time.time(), **data}
-            self._send(f"labs/{self.lab_id}/hardware/environment", payload, critical=False)
-            if self.state == "ARMED" and self.check_presence(data):
+            parsed = self._parse_sensor_patch(data)
+            self.sensors.update(parsed)
+
+            for key, val in parsed.items():
+                if key in ("motion_camera", "presence_pir"):
+                    continue
+                if freeze:
+                    self.frozen_sensors.add(key)
+                else:
+                    self.frozen_sensors.discard(key)
+                    if key in self.env_baselines and val is not None:
+                        self.env_baselines[key] = val
+
+            if freeze_keys:
+                for key in freeze_keys:
+                    if key not in self.SENSOR_KEYS:
+                        raise ValueError(f"Nieznany czujnik w freeze_keys: {key}")
+                    if key not in ("motion_camera", "presence_pir"):
+                        self.frozen_sensors.add(key)
+
+            if self.state == "ARMED" and self.check_presence(self.sensors):
                 self.detect_presence()
+            else:
+                self._publish_sensors()
+                self._render_lcd()
 
     def handle_rfid(self, uid: str):
         with self.lock:
@@ -377,11 +464,17 @@ class LabSentinelNode:
     def handle_control_commands(self, data: dict):
         with self.lock:
             action = data.get("action")
+            status = "success"
+            error_msg = None
+
             if action == "LOCKDOWN":
                 self._clear_auth_session()
                 self.trigger_lockdown()
             elif action == "RESET":
                 self._clear_auth_session()
+                self.frozen_sensors.clear()
+                self.env_baselines = dict(self.DEFAULT_ENV_BASELINES)
+                self.sensors = self._default_sensors()
                 self.reset_system()
             elif action == "ARM" and self.state == "DISARMED":
                 self.arm_system()
@@ -389,22 +482,57 @@ class LabSentinelNode:
                 self.handle_rfid(data.get("uid", ""))
             elif action == "PIN":
                 self.handle_pin(data.get("pin", ""))
+            elif action == "SET_SENSORS":
+                patch = data.get("sensors") or {}
+                freeze_keys = data.get("freeze_keys")
+                if not isinstance(patch, dict) or (not patch and not freeze_keys):
+                    status = "error"
+                    error_msg = "Podaj słownik 'sensors' i/lub listę 'freeze_keys'."
+                else:
+                    try:
+                        self.process_sensor_data(
+                            patch,
+                            freeze=bool(data.get("freeze", True)),
+                            freeze_keys=freeze_keys,
+                        )
+                    except (TypeError, ValueError) as e:
+                        status = "error"
+                        error_msg = f"Nieprawidłowa wartość czujnika: {e}"
+            elif action == "RESET_SENSORS":
+                self.frozen_sensors.clear()
+                self.env_baselines = dict(self.DEFAULT_ENV_BASELINES)
+                self.sensors["motion_camera"] = 0
+                self.sensors["presence_pir"] = 0
+                self._sync_sensors_to_state()
+                self._publish_sensors()
+                self._render_lcd()
 
             cmd_id = data.get("cmd_id")
             if cmd_id:
-                self._send(
-                    f"labs/{self.lab_id}/response/{cmd_id}",
-                    {"timestamp": time.time(), "status": "success", "state": self.state, "cmd_id": cmd_id},
-                    critical=True,
-                )
+                ack_payload = {
+                    "timestamp": time.time(),
+                    "status": status,
+                    "state": self.state,
+                    "sensors": dict(self.sensors),
+                    "frozen_sensors": sorted(self.frozen_sensors),
+                    "cmd_id": cmd_id,
+                }
+                if error_msg:
+                    ack_payload["error"] = error_msg
+                self._send(f"labs/{self.lab_id}/response/{cmd_id}", ack_payload, critical=True)
 
     def start_sensor_loop(self, interval_sec: float = 2.0):
+        """Pasywna pętla z lekkimi wahaniami czujników środowiskowych — bez losowania ruchu i awarii."""
         self.running = True
 
         def _loop():
             while self.running:
-                self.process_sensor_data(self.generate_readings())
                 time.sleep(interval_sec)
+                if not self.running:
+                    break
+                with self.lock:
+                    self._apply_passive_drift()
+                    self._publish_sensors()
 
         threading.Thread(target=_loop, daemon=True).start()
 
