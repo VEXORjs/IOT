@@ -1,8 +1,10 @@
 {
   "whitelist_rfid": {
-    "A1:B2:C3:D4:E5": "Zaufany Pracownik1"
+    "A1:B2:C3:D4:E5": "Zaufany Pracownik1",
+    "11:22:33:44:55": "Nowy Uzytkownik"
   },
   "valid_pins_hashed": {
-    "A1:B2:C3:D4:E5": "labsentinel_v1$8079c6d429891f925f76e2040a480b77694f1eb9410637a5897f1bd019be989c"
+    "A1:B2:C3:D4:E5": "labsentinel_v1$9fec63793bafef68078adaa74204a9c824182a120cb36418809867a27c80fefe",
+    "11:22:33:44:55": "labsentinel_v1$ce7a25581c102482f0830ee3726463b1c0447c70e6506153c910380bd029d98b"
   }
 }

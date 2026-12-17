@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import random
+import signal
 import sqlite3
 import threading
 import time
@@ -109,7 +110,7 @@ class OfflineBuffer:
     def __init__(self, db_path: str, max_telemetry: int = 1000):
         self.max_telemetry = max_telemetry
         self.lock = threading.Lock()
-        self.db = sqlite3.connect(db_path, check_same_thread=False)
+        self.db = sqlite3.connect(db_path, timeout=10.0, check_same_thread=False)
         with self.lock:
             self.db.execute("CREATE TABLE IF NOT EXISTS telemetry (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT)")
             self.db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT)")
@@ -144,6 +145,13 @@ class OfflineBuffer:
             e = self.db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
         return {"telemetry": t, "events": e}
 
+    def close(self):
+        with self.lock:
+            try:
+                self.db.close()
+            except Exception:
+                pass
+
 
 class LabSentinelNode:
     states = ["BOOT", "DISARMED", "ARMED", "OCCUPIED", "ALARM", "LOCKDOWN"]
@@ -163,6 +171,7 @@ class LabSentinelNode:
         self.broker_host = broker_host
         self.broker_port = broker_port
         self.auth_timeout_sec = auth_timeout_sec
+        self.boot_ts = time.time()
         self.is_connected = False
         self.running = False
         self.lock = threading.RLock()
@@ -182,13 +191,16 @@ class LabSentinelNode:
         self.machine.add_transition("auth_failed", ["DISARMED", "ARMED", "OCCUPIED", "ALARM"], "ALARM")
         self.machine.add_transition("auth_failed", "LOCKDOWN", "LOCKDOWN")
         self.machine.add_transition("trigger_lockdown", "*", "LOCKDOWN")
+        self.machine.add_transition("reset_system", "*", "DISARMED")
 
         self.auth_in_progress = False
         self.current_rfid = None
         self.auth_timer = None
         self._load_auth(config_path)
 
-        self.client = mqtt.Client(client_id=f"LabSentinel_{self.lab_id}")
+        # Unikalny client_id + clean_session=True zapobiega konfliktom sesji przy wielokrotnym uruchamianiu
+        client_id = f"LabSentinel_{self.lab_id}_{int(self.boot_ts * 1000)}"
+        self.client = mqtt.Client(client_id=client_id, clean_session=True)
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = self.on_disconnect
         self.client.on_message = self.on_message
@@ -267,6 +279,7 @@ class LabSentinelNode:
             self.is_connected = True
             self.client.subscribe(f"labs/{self.lab_id}/control")
             self.buffer.flush(self.client)
+            # Natychmiast nadpisuje ewentualny zaległy stan ALARM/LOCKDOWN w brokerze MQTT
             self._send(
                 f"labs/{self.lab_id}/events/state",
                 {"timestamp": time.time(), "state": self.state, "actuators": self.actuators},
@@ -284,6 +297,12 @@ class LabSentinelNode:
             data = json.loads(msg.payload.decode("utf-8"))
         except json.JSONDecodeError:
             return
+
+        # Ignoruj przeterminowane komendy wysłane przed bieżącym uruchomieniem węzła
+        cmd_ts = data.get("timestamp")
+        if cmd_ts is not None and float(cmd_ts) < (self.boot_ts - 1.0):
+            return
+
         if msg.topic == f"labs/{self.lab_id}/control":
             self.handle_control_commands(data)
 
@@ -321,6 +340,7 @@ class LabSentinelNode:
             self.auth_in_progress = True
             self.current_rfid = uid
             self.auth_timer = threading.Timer(self.auth_timeout_sec, self.auth_timeout)
+            self.auth_timer.daemon = True
             self.auth_timer.start()
 
     def handle_pin(self, pin: str):
@@ -348,11 +368,21 @@ class LabSentinelNode:
                 self.current_rfid = None
                 self.auth_failed()
 
+    def _clear_auth_session(self):
+        if self.auth_timer:
+            self.auth_timer.cancel()
+        self.auth_in_progress = False
+        self.current_rfid = None
+
     def handle_control_commands(self, data: dict):
         with self.lock:
             action = data.get("action")
             if action == "LOCKDOWN":
+                self._clear_auth_session()
                 self.trigger_lockdown()
+            elif action == "RESET":
+                self._clear_auth_session()
+                self.reset_system()
             elif action == "ARM" and self.state == "DISARMED":
                 self.arm_system()
             elif action == "RFID":
@@ -379,12 +409,16 @@ class LabSentinelNode:
         threading.Thread(target=_loop, daemon=True).start()
 
     def stop(self):
-        self.running = False
-        if self.auth_timer:
-            self.auth_timer.cancel()
+        with self.lock:
+            self.running = False
+            self._clear_auth_session()
         self.video.release()
-        self.client.loop_stop()
-        self.client.disconnect()
+        try:
+            self.client.loop_stop()
+            self.client.disconnect()
+        except Exception:
+            pass
+        self.buffer.close()
 
 
 if __name__ == "__main__":
@@ -401,11 +435,20 @@ if __name__ == "__main__":
     if os.path.exists(ca_cert):
         node.client.tls_set(ca_certs=ca_cert)
 
+    stop_event = threading.Event()
+
+    def _handle_shutdown(signum, _frame):
+        print(f"Otrzymano sygnał zatrzymania ({signum}) — czyste zamykanie węzła...")
+        stop_event.set()
+
+    signal.signal(signal.SIGINT, _handle_shutdown)
+    signal.signal(signal.SIGTERM, _handle_shutdown)
+
     node.start_network()
     node.start_sensor_loop(interval_sec=2.0)
 
     try:
-        while True:
-            time.sleep(1.0)
-    except KeyboardInterrupt:
+        while not stop_event.is_set():
+            stop_event.wait(1.0)
+    finally:
         node.stop()

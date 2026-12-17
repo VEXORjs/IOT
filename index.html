@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LabSentinel — Panel Użytkownika i Kontrola Dostępu</title>
+  <title>LabSentinel — Terminal Dostępu i Panel Operatora</title>
   <style>
     :root {
       --bg: #0f172a;
       --card: #1e293b;
+      --card-inner: #0f172a;
       --card-border: #334155;
       --text: #f1f5f9;
       --muted: #94a3b8;
@@ -25,56 +26,271 @@
       line-height: 1.45;
     }
     .container { max-width: 1140px; margin: 0 auto; display: grid; gap: 18px; }
+
+    /* Nagłówek i przełącznik zakładek */
     header {
-      display: flex; justify-content: space-between; align-items: center;
-      flex-wrap: wrap; gap: 12px; padding-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 12px;
       border-bottom: 1px solid var(--card-border);
     }
-    header h1 { font-size: 1.35rem; font-weight: 700; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    header h1 { font-size: 1.3rem; font-weight: 700; }
+    header h1 code {
+      background: #1e293b;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      color: #38bdf8;
+    }
+
+    .nav-tabs {
+      display: flex;
+      background: #020617;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 7px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--blue);
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+    }
+
     .badge-net {
-      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
-      background: #064e3b; color: #6ee7b7; border: 1px solid #059669;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #064e3b;
+      color: #6ee7b7;
+      border: 1px solid #059669;
     }
     .badge-net.offline {
-      background: #7f1d1d; color: #fca5a5; border-color: #dc2626;
+      background: #7f1d1d;
+      color: #fca5a5;
+      border-color: #dc2626;
     }
 
-    /* Sekcja 1: Wyświetlacz LCD i aktuatory */
-    .lcd-banner {
-      background: var(--card); border: 2px solid var(--card-border);
-      border-radius: 12px; padding: 18px;
-      display: grid; grid-template-columns: 1.2fr 1.8fr; gap: 18px; align-items: center;
+    .view-panel { display: none; }
+    .view-panel.active { display: grid; gap: 18px; }
+
+    /* Wspólne karty i stany */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
     }
-    @media (max-width: 820px) { .lcd-banner { grid-template-columns: 1fr; } }
+    .card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 14px;
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
     .state-box {
-      padding: 18px; border-radius: 10px; text-align: center;
-      background: #0f172a; border: 2px solid var(--green);
+      padding: 18px;
+      border-radius: 10px;
+      text-align: center;
+      background: var(--card-inner);
+      border: 2px solid var(--blue);
+      transition: border-color 0.2s ease;
     }
-    .state-box .label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
-    .state-box .value { font-size: 2rem; font-weight: 800; margin: 4px 0; letter-spacing: 1px; }
-    .state-box .desc { font-size: 0.9rem; color: var(--muted); }
+    .state-box .label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+    }
+    .state-box .value {
+      font-size: 1.65rem;
+      font-weight: 800;
+      margin: 6px 0;
+      letter-spacing: 0.8px;
+    }
+    .state-box .desc { font-size: 0.88rem; color: var(--muted); }
+
     .state-DISARMED { border-color: var(--green); }
     .state-DISARMED .value { color: var(--green); }
-    .state-ARMED { border-color: var(--blue); }
-    .state-ARMED .value { color: var(--blue); }
-    .state-OCCUPIED { border-color: var(--amber); }
-    .state-OCCUPIED .value { color: var(--amber); }
+    .state-ARMED, .state-LOCKED_IDLE { border-color: var(--blue); }
+    .state-ARMED .value, .state-LOCKED_IDLE .value { color: #60a5fa; }
+    .state-OCCUPIED, .state-AWAITING_PIN { border-color: var(--amber); }
+    .state-OCCUPIED .value, .state-AWAITING_PIN .value { color: var(--amber); }
+    .state-NO_DATA, .state-BOOT { border-color: var(--muted); }
+    .state-NO_DATA .value, .state-BOOT .value { color: var(--muted); }
     .state-ALARM, .state-LOCKDOWN {
-      border-color: var(--red); animation: pulseRed 1.2s infinite;
+      border-color: var(--red);
+      animation: pulseRed 1.2s infinite;
     }
     .state-ALARM .value, .state-LOCKDOWN .value { color: var(--red); }
+
     @keyframes pulseRed {
       0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
-      50% { box-shadow: 0 0 18px 4px rgba(239, 68, 68, 0.35); }
+      50% { box-shadow: 0 0 18px 4px rgba(239, 68, 68, 0.3); }
     }
 
+    /* ==================== WIDOK 1: CZYSTY TERMINAL DOSTĘPU ==================== */
+    .kiosk-wrapper {
+      max-width: 460px;
+      width: 100%;
+      margin: 6px auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .terminal-screen {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 14px;
+    }
+    .terminal-msg {
+      color: #38bdf8;
+      font-size: 0.88rem;
+      min-height: 22px;
+    }
+    .terminal-msg.msg-ok { color: #34d399; }
+    .terminal-msg.msg-warn { color: #fbbf24; }
+    .terminal-msg.msg-err { color: #f87171; }
+
+    .timer-wrap {
+      height: 6px;
+      background: #1e293b;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .timer-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--amber);
+      transition: width 0.1s linear;
+    }
+
+    .kiosk-form {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .field-group label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+    .kiosk-input {
+      flex: 1;
+      width: 100%;
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 11px 12px;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.98rem;
+      transition: border-color 0.15s;
+    }
+    .kiosk-input:focus {
+      outline: none;
+      border-color: var(--blue);
+    }
+    .kiosk-input.pin-input {
+      letter-spacing: 3px;
+      font-size: 1.05rem;
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      max-width: 300px;
+      margin: 0 auto;
+    }
+    .keypad button {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 13px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.12s, transform 0.05s;
+    }
+    .keypad button:hover { background: #1e293b; }
+    .keypad button:active { transform: scale(0.97); }
+    .keypad button.key-ok {
+      background: var(--green);
+      color: #022c22;
+      border: none;
+    }
+    .keypad button.key-ok:hover { background: #059669; color: #fff; }
+    .keypad button.key-clear {
+      background: #475569;
+      color: #f8fafc;
+      border: none;
+    }
+    .keypad button.key-clear:hover { background: #64748b; }
+
+    .kiosk-hint {
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+
+    /* ==================== WIDOK 2: PANEL OPERATORA / SYMULATOR ==================== */
+    .lcd-banner {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.2fr 1.8fr;
+      gap: 18px;
+      align-items: center;
+    }
+    @media (max-width: 820px) { .lcd-banner { grid-template-columns: 1fr; } }
+
     .actuators-grid {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
     }
     @media (max-width: 600px) { .actuators-grid { grid-template-columns: repeat(2, 1fr); } }
     .actuator {
-      background: #0f172a; border: 1px solid var(--card-border);
-      border-radius: 8px; padding: 12px; text-align: center;
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
     }
     .actuator .name { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
     .actuator .status { font-weight: 700; font-size: 1rem; }
@@ -82,234 +298,379 @@
     .on-danger { color: var(--red); }
     .on-off { color: var(--muted); }
 
-    /* Siatka główna: Terminal dostępu + Czujniki */
-    .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
     @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
-    .card {
-      background: var(--card); border: 1px solid var(--card-border);
-      border-radius: 12px; padding: 18px;
-    }
-    .card h2 { font-size: 1.05rem; margin-bottom: 12px; color: #e2e8f0; }
 
-    /* Terminal RFID / PIN */
-    .terminal-screen {
-      background: #020617; border: 1px solid #334155; border-radius: 8px;
-      padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      margin-bottom: 12px;
+    button.action-btn {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      transition: opacity 0.15s, transform 0.05s;
+      white-space: nowrap;
     }
-    .terminal-msg { color: #38bdf8; font-size: 0.92rem; min-height: 22px; }
-    .pin-dots {
-      font-size: 1.4rem; letter-spacing: 6px; color: #f8fafc;
-      margin-top: 6px; min-height: 28px;
-    }
-    .timer-wrap {
-      height: 6px; background: #1e293b; border-radius: 4px;
-      overflow: hidden; margin-top: 8px;
-    }
-    .timer-bar {
-      height: 100%; width: 0%; background: var(--amber); transition: width 0.1s linear;
-    }
-
-    .rfid-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    button {
-      cursor: pointer; border: none; border-radius: 8px; padding: 10px 14px;
-      font-weight: 600; font-size: 0.9rem; transition: opacity 0.15s, transform 0.05s;
-    }
-    button:hover { opacity: 0.92; }
-    button:active { transform: scale(0.98); }
+    button.action-btn:hover { opacity: 0.92; }
+    button.action-btn:active { transform: scale(0.98); }
     .btn-primary { background: var(--blue); color: white; }
     .btn-success { background: var(--green); color: #022c22; }
     .btn-danger { background: var(--red); color: white; }
     .btn-secondary { background: #334155; color: var(--text); }
 
-    .keypad {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
-      max-width: 280px; margin: 0 auto 14px;
+    .sim-section-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 600;
     }
-    .keypad button {
-      background: #0f172a; color: var(--text); border: 1px solid #334155;
-      padding: 12px; font-size: 1.1rem;
+    .rfid-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
     }
-    .keypad button.key-ok { background: var(--green); color: #022c22; border: none; }
-    .keypad button.key-clear { background: #475569; border: none; }
+    .custom-rfid-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .custom-rfid-row input {
+      flex: 1;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+    }
+    .custom-rfid-row input:focus {
+      outline: none;
+      border-color: var(--blue);
+    }
 
     .control-bar {
-      border-top: 1px solid var(--card-border); padding-top: 14px; margin-top: 10px;
-      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+      border-top: 1px solid var(--card-border);
+      padding-top: 14px;
+      margin-top: 8px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
     }
-    .ack-info { font-size: 0.85rem; color: var(--muted); width: 100%; margin-top: 4px; }
+    .ack-info {
+      font-size: 0.84rem;
+      color: var(--muted);
+      width: 100%;
+      margin-top: 6px;
+      background: #0f172a;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #1e293b;
+    }
 
     /* Czujniki */
-    .sensors-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .sensors-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
     .sensor-tile {
-      background: #0f172a; border: 1px solid var(--card-border);
-      border-radius: 8px; padding: 14px;
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 14px;
     }
     .sensor-tile .s-label { font-size: 0.82rem; color: var(--muted); }
     .sensor-tile .s-val { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
     .sensor-fault { color: var(--amber); font-size: 0.95rem !important; }
 
-    .motion-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .motion-pill {
-      display: flex; align-items: center; gap: 10px;
-      background: #0f172a; border: 1px solid var(--card-border);
-      border-radius: 8px; padding: 12px; font-size: 0.9rem;
+    .motion-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
     }
-    .dot { width: 12px; height: 12px; border-radius: 50%; background: #475569; }
-    .dot.active { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .motion-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.9rem;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #475569;
+      flex-shrink: 0;
+    }
+    .dot.active {
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
 
     /* Tabela alarmów */
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--card-border); }
+    th, td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid var(--card-border);
+    }
     th { color: var(--muted); font-weight: 600; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
-    .btn-mini { padding: 4px 8px; font-size: 0.78rem; }
+    .btn-mini { padding: 5px 9px; font-size: 0.78rem; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>🛡️ LabSentinel — Lokalny Terminal Dostępu (<code>lab_01</code>)</h1>
+      <div class="brand">
+        <h1>🛡️ LabSentinel (<code>lab_01</code>)</h1>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Wybór widoku">
+        <button id="tabTerminalBtn" class="tab-btn active" onclick="switchTab('terminal')">
+          🚪 Terminal Dostępu
+        </button>
+        <button id="tabOperatorBtn" class="tab-btn" onclick="switchTab('operator')">
+          🛠️ Panel Operatora / Symulator
+        </button>
+      </nav>
+
       <div id="netBadge" class="badge-net">🟢 WĘZEŁ ONLINE</div>
     </header>
 
-    <!-- 1. Baner LCD + Aktuatory -->
-    <section class="lcd-banner">
-      <div id="stateBox" class="state-box state-DISARMED">
-        <div class="label">Aktualny stan systemu</div>
-        <div id="stateValue" class="value">ŁADOWANIE...</div>
-        <div id="stateDesc" class="desc">Oczekiwanie na dane z API</div>
-      </div>
-      <div class="actuators-grid">
-        <div class="actuator">
-          <div class="name">💡 Światło</div>
-          <div id="actLight" class="status">—</div>
-        </div>
-        <div class="actuator">
-          <div class="name">🌀 Wentylacja</div>
-          <div id="actVent" class="status">—</div>
-        </div>
-        <div class="actuator">
-          <div class="name">🚪 Bariera</div>
-          <div id="actBarrier" class="status">—</div>
-        </div>
-        <div class="actuator">
-          <div class="name">🚨 Syrena</div>
-          <div id="actSiren" class="status">—</div>
-        </div>
-      </div>
-    </section>
+    <!-- =================================================================== -->
+    <!-- WIDOK 1: CZYSTY TERMINAL DOSTĘPU (RFID + PIN, BEZ STANU RYGLA)       -->
+    <!-- =================================================================== -->
+    <main id="viewTerminal" class="view-panel active">
+      <div class="kiosk-wrapper">
+        <section class="card">
+          <h2>🔐 Kontrola Wejścia do Laboratorium</h2>
 
-    <!-- 2. Kontrola dostępu + Czujniki -->
-    <div class="main-grid">
-      <!-- Lewa kolumna: Czytnik RFID, PIN i sterowanie -->
-      <section class="card">
-        <h2>🔑 Kontrola dostępu (Czytnik RFID + Klawiatura PIN)</h2>
-        <div class="terminal-screen">
-          <div id="termMsg" class="terminal-msg">Gotowy — przyłóż kartę RFID przy wejściu.</div>
-          <div id="pinDisplay" class="pin-dots"></div>
-          <div class="timer-wrap"><div id="timerBar" class="timer-bar"></div></div>
-        </div>
-
-        <div class="rfid-row">
-          <button class="btn-success" onclick="scanRfid('A1:B2:C3:D4:E5')">💳 Karta uprawniona (A1:B2...)</button>
-          <button class="btn-secondary" onclick="scanRfid('DE:AD:BE:EF:00')">🚫 Karta nieznana</button>
-        </div>
-
-        <div class="keypad">
-          <button onclick="pressKey('1')">1</button>
-          <button onclick="pressKey('2')">2</button>
-          <button onclick="pressKey('3')">3</button>
-          <button onclick="pressKey('4')">4</button>
-          <button onclick="pressKey('5')">5</button>
-          <button onclick="pressKey('6')">6</button>
-          <button onclick="pressKey('7')">7</button>
-          <button onclick="pressKey('8')">8</button>
-          <button onclick="pressKey('9')">9</button>
-          <button class="key-clear" onclick="clearPin()">C</button>
-          <button onclick="pressKey('0')">0</button>
-          <button class="key-ok" onclick="submitPin()">OK</button>
-        </div>
-
-        <div class="control-bar">
-          <button class="btn-primary" onclick="sendControl('ARM')">🛡️ Uzbrój system (ARM)</button>
-          <button class="btn-danger" onclick="sendControl('LOCKDOWN')">🔒 Blokada krytyczna (LOCKDOWN)</button>
-          <div id="ackStatus" class="ack-info">Komendy zdalne wysyłane przez MQTT TLS z potwierdzeniem ACK.</div>
-        </div>
-      </section>
-
-      <!-- Prawa kolumna: Telemetria środowiskowa -->
-      <section class="card">
-        <h2>🌡️ Warunki środowiskowe i detekcja ruchu</h2>
-        <div class="sensors-grid">
-          <div class="sensor-tile">
-            <div class="s-label">Temperatura</div>
-            <div id="valTemp" class="s-val">—</div>
+          <div id="kioskStateBox" class="state-box state-LOCKED_IDLE" style="margin-bottom: 14px;">
+            <div class="label">Status terminala</div>
+            <div id="kioskStateValue" class="value">WYMAGANA AUTORYZACJA</div>
+            <div id="kioskStateDesc" class="desc">Wklej kartę RFID oraz podaj kod PIN, aby otworzyć</div>
           </div>
-          <div class="sensor-tile">
-            <div class="s-label">Wilgotność</div>
-            <div id="valHum" class="s-val">—</div>
-          </div>
-          <div class="sensor-tile">
-            <div class="s-label">Natężenie światła</div>
-            <div id="valLights" class="s-val">—</div>
-          </div>
-          <div class="sensor-tile">
-            <div class="s-label">Poziom hałasu</div>
-            <div id="valNoise" class="s-val">—</div>
-          </div>
-        </div>
 
-        <div class="motion-row">
-          <div class="motion-pill">
-            <div id="dotCam" class="dot"></div>
-            <div>
-              <strong>Kamera (OpenCV)</strong>
-              <div id="txtCam" style="font-size:0.8rem; color:var(--muted)">Brak ruchu</div>
+          <div class="terminal-screen">
+            <div id="kioskTermMsg" class="terminal-msg">Wklej identyfikator karty RFID i kliknij „Przyłóż”.</div>
+            <div class="timer-wrap"><div id="kioskTimerBar" class="timer-bar"></div></div>
+          </div>
+
+          <div class="kiosk-form">
+            <div class="field-group">
+              <label for="kioskRfidInput">Identyfikator karty RFID (wklej UID)</label>
+              <div class="input-row">
+                <input
+                  id="kioskRfidInput"
+                  class="kiosk-input"
+                  type="text"
+                  placeholder="np. A1:B2:C3:D4:E5"
+                  autocomplete="off"
+                />
+                <button type="button" class="action-btn btn-primary" onclick="scanKioskRfid()">
+                  💳 Przyłóż
+                </button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="kioskPinInput">Kod PIN (wpisz, wklej lub użyj klawiatury)</label>
+              <div class="input-row">
+                <input
+                  id="kioskPinInput"
+                  class="kiosk-input pin-input"
+                  type="password"
+                  inputmode="numeric"
+                  maxlength="6"
+                  placeholder="••••"
+                  autocomplete="off"
+                />
+                <button type="button" class="action-btn btn-secondary" onclick="togglePinVisibility()" title="Pokaż / ukryj PIN">
+                  👁️
+                </button>
+              </div>
             </div>
           </div>
-          <div class="motion-pill">
-            <div id="dotPir" class="dot"></div>
-            <div>
-              <strong>Czujnik PIR</strong>
-              <div id="txtPir" style="font-size:0.8rem; color:var(--muted)">Brak obecności</div>
-            </div>
+
+          <div class="keypad">
+            <button type="button" onclick="pressKey('1')">1</button>
+            <button type="button" onclick="pressKey('2')">2</button>
+            <button type="button" onclick="pressKey('3')">3</button>
+            <button type="button" onclick="pressKey('4')">4</button>
+            <button type="button" onclick="pressKey('5')">5</button>
+            <button type="button" onclick="pressKey('6')">6</button>
+            <button type="button" onclick="pressKey('7')">7</button>
+            <button type="button" onclick="pressKey('8')">8</button>
+            <button type="button" onclick="pressKey('9')">9</button>
+            <button type="button" class="key-clear" onclick="clearPin()">C</button>
+            <button type="button" onclick="pressKey('0')">0</button>
+            <button type="button" class="key-ok" onclick="submitPin()">OK</button>
+          </div>
+
+          <p class="kiosk-hint">
+            Po przyłożeniu karty RFID masz 10 sekund na podanie kodu PIN i zatwierdzenie przyciskiem OK.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- WIDOK 2: PANEL OPERATORA / SYMULATOR SPRZĘTOWY                      -->
+    <!-- =================================================================== -->
+    <section id="viewOperator" class="view-panel">
+      <!-- 1. Baner LCD + Aktuatory -->
+      <div class="lcd-banner">
+        <div id="opStateBox" class="state-box state-DISARMED">
+          <div class="label">Aktualny stan maszyny stanów</div>
+          <div id="opStateValue" class="value">ŁADOWANIE...</div>
+          <div id="opStateDesc" class="desc">Oczekiwanie na dane z API</div>
+        </div>
+        <div class="actuators-grid">
+          <div class="actuator">
+            <div class="name">💡 Światło</div>
+            <div id="actLight" class="status">—</div>
+          </div>
+          <div class="actuator">
+            <div class="name">🌀 Wentylacja</div>
+            <div id="actVent" class="status">—</div>
+          </div>
+          <div class="actuator">
+            <div class="name">🚪 Bariera</div>
+            <div id="actBarrier" class="status">—</div>
+          </div>
+          <div class="actuator">
+            <div class="name">🚨 Syrena</div>
+            <div id="actSiren" class="status">—</div>
           </div>
         </div>
-      </section>
-    </div>
+      </div>
 
-    <!-- 3. Ostatnie incydenty i dowody MP4 -->
-    <section class="card">
-      <h2>🎥 Zarejestrowane incydenty alarmowe i integralność wideo (SHA-256)</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Czas zdarzenia</th>
-            <th>Plik dowodowy</th>
-            <th>Skrót kryptograficzny SHA-256</th>
-            <th>Akcja</th>
-          </tr>
-        </thead>
-        <tbody id="alarmsBody">
-          <tr><td colspan="4" style="color:var(--muted)">Brak zarejestrowanych alarmów.</td></tr>
-        </tbody>
-      </table>
+      <!-- 2. Symulator RFID / Komendy zdalne + Telemetria -->
+      <div class="main-grid">
+        <section class="card">
+          <h2>🧪 Symulator Czytnika RFID i Sterowanie Zdalne</h2>
+
+          <div class="terminal-screen">
+            <div id="opTermMsg" class="terminal-msg">Gotowy — wybierz kartę do symulacji lub wyślij komendę.</div>
+            <div class="timer-wrap"><div id="opTimerBar" class="timer-bar"></div></div>
+          </div>
+
+          <div class="sim-section-label">Szybka symulacja przyłożenia karty RFID</div>
+          <div class="rfid-row">
+            <button type="button" class="action-btn btn-success" onclick="scanRfid('A1:B2:C3:D4:E5')">
+              💳 Karta uprawniona (A1:B2:C3:D4:E5)
+            </button>
+            <button type="button" class="action-btn btn-secondary" onclick="scanRfid('DE:AD:BE:EF:00')">
+              🚫 Karta nieznana (DE:AD:BE:EF:00)
+            </button>
+          </div>
+
+          <div class="custom-rfid-row">
+            <input id="customRfidInput" type="text" placeholder="Własny UID karty, np. 11:22:33:44:55" />
+            <button type="button" class="action-btn btn-secondary" onclick="scanCustomRfid()">Skanuj UID</button>
+          </div>
+
+          <div class="control-bar">
+            <div class="sim-section-label" style="width: 100%; margin-bottom: 2px;">Komendy zdalne (MQTT TLS + ACK)</div>
+            <button type="button" class="action-btn btn-primary" onclick="triggerRemoteCommand('ARM')">
+              🛡️ Uzbrój system (ARM)
+            </button>
+            <button type="button" class="action-btn btn-danger" onclick="triggerRemoteCommand('LOCKDOWN')">
+              🔒 Blokada krytyczna (LOCKDOWN)
+            </button>
+            <div id="ackStatus" class="ack-info">Oczekiwanie na wykonanie komendy...</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>🌡️ Warunki Środowiskowe i Detekcja Obecności</h2>
+          <div class="sensors-grid">
+            <div class="sensor-tile">
+              <div class="s-label">Temperatura</div>
+              <div id="valTemp" class="s-val">—</div>
+            </div>
+            <div class="sensor-tile">
+              <div class="s-label">Wilgotność</div>
+              <div id="valHum" class="s-val">—</div>
+            </div>
+            <div class="sensor-tile">
+              <div class="s-label">Natężenie światła</div>
+              <div id="valLights" class="s-val">—</div>
+            </div>
+            <div class="sensor-tile">
+              <div class="s-label">Poziom hałasu</div>
+              <div id="valNoise" class="s-val">—</div>
+            </div>
+          </div>
+
+          <div class="motion-row">
+            <div class="motion-pill">
+              <div id="dotCam" class="dot"></div>
+              <div>
+                <strong>Kamera (OpenCV)</strong>
+                <div id="txtCam" style="font-size:0.8rem; color:var(--muted)">Brak ruchu</div>
+              </div>
+            </div>
+            <div class="motion-pill">
+              <div id="dotPir" class="dot"></div>
+              <div>
+                <strong>Czujnik PIR</strong>
+                <div id="txtPir" style="font-size:0.8rem; color:var(--muted)">Brak obecności</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 3. Historia incydentów i dowody MP4 -->
+      <section class="card">
+        <h2>🎥 Zarejestrowane Incydenty Alarmowe i Integralność Wideo (SHA-256)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Czas zdarzenia</th>
+              <th>Plik dowodowy</th>
+              <th>Skrót kryptograficzny SHA-256</th>
+              <th>Akcja</th>
+            </tr>
+          </thead>
+          <tbody id="alarmsBody">
+            <tr><td colspan="4" style="color:var(--muted)">Brak zarejestrowanych alarmów.</td></tr>
+          </tbody>
+        </table>
+      </section>
     </section>
   </div>
 
   <script>
     const LAB_ID = "lab_01";
-    let pinBuffer = "";
     let countdownTimer = null;
+    let currentSystemState = "NO_DATA";
+    let authSessionActive = false;
+    let terminalUnlocked = false;
 
     const STATE_DESCRIPTIONS = {
       BOOT: "Uruchamianie podsystemów węzła",
-      DISARMED: "Laboratorium otwarte — dostęp swobodny",
+      DISARMED: "Strefa rozbrojona (DISARMED)",
       ARMED: "System uzbrojony — aktywny nadzór czujników",
-      OCCUPIED: "Wykryto obecność w strefie chronionej!",
+      OCCUPIED: "Wykryto obecność w strefie chronionej",
       ALARM: "ALARM! Naruszenie strefy lub błąd autoryzacji",
-      LOCKDOWN: "BLOKADA KRYTYCZNA — wszystkie przejścia zaryglowane"
+      LOCKDOWN: "BLOKADA KRYTYCZNA — wszystkie przejścia zaryglowane",
+      NO_DATA: "Oczekiwanie na pierwszą telemetrię z węzła..."
     };
 
     const FALLBACK_ACTUATORS = {
@@ -318,8 +679,31 @@
       ARMED:    { light_relay: false, ventilation_relay: false, barrier: "CLOSED", siren_strobe: false },
       OCCUPIED: { light_relay: true,  ventilation_relay: true,  barrier: "CLOSED", siren_strobe: false },
       ALARM:    { light_relay: true,  ventilation_relay: false, barrier: "LOCKED", siren_strobe: true  },
-      LOCKDOWN: { light_relay: false, ventilation_relay: false, barrier: "LOCKED", siren_strobe: true  }
+      LOCKDOWN: { light_relay: false, ventilation_relay: false, barrier: "LOCKED", siren_strobe: true  },
+      NO_DATA:  { light_relay: false, ventilation_relay: false, barrier: "—",      siren_strobe: false }
     };
+
+    function switchTab(tabName) {
+      const isTerminal = tabName === "terminal";
+      document.getElementById("viewTerminal").classList.toggle("active", isTerminal);
+      document.getElementById("viewOperator").classList.toggle("active", !isTerminal);
+      document.getElementById("tabTerminalBtn").classList.toggle("active", isTerminal);
+      document.getElementById("tabOperatorBtn").classList.toggle("active", !isTerminal);
+    }
+
+    function setTerminalMessage(text, tone = "info") {
+      const cls = "terminal-msg" + (tone === "ok" ? " msg-ok" : tone === "warn" ? " msg-warn" : tone === "err" ? " msg-err" : "");
+      for (const id of ["kioskTermMsg", "opTermMsg"]) {
+        const el = document.getElementById(id);
+        el.textContent = text;
+        el.className = cls;
+      }
+    }
+
+    function setTimerWidth(pct) {
+      document.getElementById("kioskTimerBar").style.width = `${pct}%`;
+      document.getElementById("opTimerBar").style.width = `${pct}%`;
+    }
 
     function formatSensor(val, unit) {
       if (val === null || val === undefined) {
@@ -337,13 +721,71 @@
       elVent.textContent = act.ventilation_relay ? "ON" : "OFF";
       elVent.className = "status " + (act.ventilation_relay ? "on-active" : "on-off");
 
+      const barrierText = act.barrier || "—";
+      const barrierClass = barrierText === "LOCKED" ? "on-danger" : (barrierText === "OPEN" ? "on-active" : "on-off");
       const elBar = document.getElementById("actBarrier");
-      elBar.textContent = act.barrier;
-      elBar.className = "status " + (act.barrier === "LOCKED" ? "on-danger" : (act.barrier === "OPEN" ? "on-active" : "on-off"));
+      elBar.textContent = barrierText;
+      elBar.className = "status " + barrierClass;
 
       const elSiren = document.getElementById("actSiren");
       elSiren.textContent = act.siren_strobe ? "AKTYWNA" : "OFF";
       elSiren.className = "status " + (act.siren_strobe ? "on-danger" : "on-off");
+    }
+
+    function renderKioskStatus(st) {
+      const box = document.getElementById("kioskStateBox");
+      const valEl = document.getElementById("kioskStateValue");
+      const descEl = document.getElementById("kioskStateDesc");
+
+      if (authSessionActive) {
+        box.className = "state-box state-AWAITING_PIN";
+        valEl.textContent = "OCZEKIWANIE NA PIN";
+        descEl.textContent = st === "ALARM" || st === "LOCKDOWN"
+          ? "Podaj kod PIN w ciągu 10 s, aby rozbroić system"
+          : "Karta zeskanowana — podaj kod PIN";
+        return;
+      }
+
+      if (st === "ALARM" || st === "LOCKDOWN") {
+        terminalUnlocked = false;
+        box.className = `state-box state-${st}`;
+        valEl.textContent = st;
+        descEl.textContent = "Wklej poprawną kartę RFID oraz PIN, aby rozbroić";
+        return;
+      }
+
+      if (st === "ARMED" || st === "OCCUPIED") {
+        terminalUnlocked = false;
+      }
+
+      if (terminalUnlocked && st === "DISARMED") {
+        box.className = "state-box state-DISARMED";
+        valEl.textContent = "DOSTĘP PRZYZNANY";
+        descEl.textContent = "Autoryzacja poprawna — przejście otwarte";
+      } else {
+        box.className = "state-box state-LOCKED_IDLE";
+        valEl.textContent = "WYMAGANA AUTORYZACJA";
+        descEl.textContent = "Wklej kartę RFID oraz podaj kod PIN, aby otworzyć";
+      }
+    }
+
+    function applyStateToUI(st, actuators) {
+      currentSystemState = st;
+      const desc = STATE_DESCRIPTIONS[st] || "";
+
+      // Panel Operatora pokazuje bezpośredni stan maszyny stanów
+      const opBox = document.getElementById("opStateBox");
+      opBox.className = `state-box state-${st}`;
+      document.getElementById("opStateValue").textContent = st;
+      document.getElementById("opStateDesc").textContent = desc;
+
+      // Terminal Dostępu pokazuje status wynikający z autoryzacji użytkownika
+      renderKioskStatus(st);
+
+      const act = (actuators && Object.keys(actuators).length > 0)
+        ? actuators
+        : (FALLBACK_ACTUATORS[st] || FALLBACK_ACTUATORS.NO_DATA);
+      updateActuators(act);
     }
 
     async function fetchStatus() {
@@ -360,14 +802,8 @@
           netBadge.className = "badge-net offline";
         }
 
-        const st = data.state || "DISARMED";
-        const box = document.getElementById("stateBox");
-        box.className = `state-box state-${st}`;
-        document.getElementById("stateValue").textContent = st;
-        document.getElementById("stateDesc").textContent = STATE_DESCRIPTIONS[st] || "";
-
-        const act = data.actuators || FALLBACK_ACTUATORS[st] || FALLBACK_ACTUATORS.DISARMED;
-        updateActuators(act);
+        const st = data.state || "NO_DATA";
+        applyStateToUI(st, data.actuators);
 
         const s = data.sensors || {};
         document.getElementById("valTemp").innerHTML = formatSensor(s.temperature, "°C");
@@ -377,11 +813,15 @@
 
         const camOn = s.motion_camera === 1;
         document.getElementById("dotCam").className = "dot" + (camOn ? " active" : "");
-        document.getElementById("txtCam").textContent = s.motion_camera == null ? "Błąd odczytu" : (camOn ? "WYKRYTO RUCH (1)" : "Brak ruchu (0)");
+        document.getElementById("txtCam").textContent = s.motion_camera == null
+          ? "Błąd odczytu"
+          : (camOn ? "WYKRYTO RUCH (1)" : "Brak ruchu (0)");
 
         const pirOn = s.presence_pir === 1;
         document.getElementById("dotPir").className = "dot" + (pirOn ? " active" : "");
-        document.getElementById("txtPir").textContent = s.presence_pir == null ? "Błąd odczytu" : (pirOn ? "WYKRYTO OBECNOŚĆ (1)" : "Brak obecności (0)");
+        document.getElementById("txtPir").textContent = s.presence_pir == null
+          ? "Błąd odczytu"
+          : (pirOn ? "WYKRYTO OBECNOŚĆ (1)" : "Brak obecności (0)");
       } catch (err) {
         const netBadge = document.getElementById("netBadge");
         netBadge.textContent = "🔴 BRAK POŁĄCZENIA Z API";
@@ -410,7 +850,7 @@
               <td>${dt}</td>
               <td class="mono">${file}</td>
               <td class="mono" title="${hash}">${shortHash}</td>
-              <td><button class="btn-secondary btn-mini" onclick="navigator.clipboard.writeText('${hash}')">Kopiuj SHA-256</button></td>
+              <td><button type="button" class="action-btn btn-secondary btn-mini" onclick="navigator.clipboard.writeText('${hash}')">Kopiuj SHA-256</button></td>
             </tr>
           `;
         }).join("");
@@ -419,69 +859,187 @@
 
     function startCountdown() {
       clearInterval(countdownTimer);
+      authSessionActive = true;
+      renderKioskStatus(currentSystemState);
+
       let left = 10.0;
-      const bar = document.getElementById("timerBar");
-      bar.style.width = "100%";
-      countdownTimer = setInterval(() => {
+      setTimerWidth(100);
+      countdownTimer = setInterval(async () => {
         left -= 0.1;
         if (left <= 0) {
           clearInterval(countdownTimer);
-          bar.style.width = "0%";
-          document.getElementById("termMsg").textContent = "⏰ Czas na wpisanie kodu PIN upłynął! System przechodzi w ALARM.";
+          authSessionActive = false;
+          setTimerWidth(0);
           clearPin();
-          fetchStatus();
+          await fetchStatus();
+          if (currentSystemState === "LOCKDOWN") {
+            setTerminalMessage("⏰ Czas na wpisanie PIN upłynął — utrzymano stan LOCKDOWN.", "err");
+          } else {
+            setTerminalMessage("⏰ Czas na wpisanie kodu PIN upłynął — stan: ALARM! Wklej kartę i spróbuj ponownie.", "err");
+          }
+          setTimeout(fetchAlarms, 600);
         } else {
-          bar.style.width = `${(left / 10.0) * 100}%`;
-          document.getElementById("termMsg").textContent = `Karta zeskanowana — wpisz PIN i kliknij OK (${left.toFixed(1)} s)`;
+          setTimerWidth((left / 10.0) * 100);
+          setTerminalMessage(`Karta zeskanowana — wpisz PIN i kliknij OK (${left.toFixed(1)} s)`, "warn");
         }
       }, 100);
     }
 
     function stopCountdown() {
       clearInterval(countdownTimer);
-      document.getElementById("timerBar").style.width = "0%";
+      authSessionActive = false;
+      setTimerWidth(0);
     }
 
-    async function scanRfid(uid) {
-      clearPin();
-      document.getElementById("termMsg").textContent = `Skanowanie karty ${uid}...`;
-      const res = await sendControl("RFID", { uid });
-      if (res && uid === "A1:B2:C3:D4:E5") {
-        startCountdown();
-      } else {
-        stopCountdown();
-        document.getElementById("termMsg").textContent = `🚫 Nieznana karta (${uid}) — wyzwolono ALARM!`;
+    async function scanRfid(uid, focusPinAfter = false) {
+      const cleanUid = (uid || "").trim();
+      if (!cleanUid) {
+        setTerminalMessage("⚠️ Wklej najpierw identyfikator karty RFID.", "warn");
+        return false;
       }
-      setTimeout(fetchStatus, 300);
-      setTimeout(fetchAlarms, 800);
+
+      // Zapobiega wysłaniu drugiego skanu RFID podczas aktywnej 10-sekundowej sesji
+      if (authSessionActive) {
+        setTerminalMessage("⏳ Sesja dla tej karty już trwa — wpisz PIN i kliknij OK (lub poczekaj na koniec odliczania).", "warn");
+        if (focusPinAfter) {
+          document.getElementById("kioskPinInput").focus();
+        }
+        return true;
+      }
+
+      terminalUnlocked = false;
+      const prevState = currentSystemState;
+      setTerminalMessage(`Skanowanie karty ${cleanUid}...`, "info");
+
+      const res = await sendControl("RFID", { uid: cleanUid });
+      if (!res) return false;
+
+      const backendState = res.ack?.state;
+
+      // Jeśli system NIE był w ALARM, a po skanie karty przeszedł do ALARM, karta została odrzucona
+      if (prevState !== "ALARM" && backendState === "ALARM") {
+        stopCountdown();
+        clearPin();
+        applyStateToUI(backendState, null);
+        setTerminalMessage(`🚫 Nieznana karta (${cleanUid}) — wyzwolono ALARM! Wklej poprawną kartę i PIN, aby rozbroić.`, "err");
+        setTimeout(fetchStatus, 250);
+        setTimeout(fetchAlarms, 700);
+        return false;
+      }
+
+      // Jeśli system był już w ALARM lub LOCKDOWN, węzeł utrzymuje ten stan do czasu podania poprawnego PIN-u
+      if (backendState) {
+        currentSystemState = backendState;
+      }
+      startCountdown();
+      if (focusPinAfter) {
+        document.getElementById("kioskPinInput").focus();
+      }
+      setTimeout(fetchStatus, 250);
+      return true;
+    }
+
+    async function scanKioskRfid() {
+      const uid = document.getElementById("kioskRfidInput").value.trim();
+      await scanRfid(uid, true);
+    }
+
+    function scanCustomRfid() {
+      const input = document.getElementById("customRfidInput");
+      if (input.value.trim()) {
+        document.getElementById("kioskRfidInput").value = input.value.trim();
+        scanRfid(input.value.trim(), false);
+      }
+    }
+
+    function togglePinVisibility() {
+      const pinEl = document.getElementById("kioskPinInput");
+      pinEl.type = pinEl.type === "password" ? "text" : "password";
     }
 
     function pressKey(digit) {
-      if (pinBuffer.length < 6) {
-        pinBuffer += digit;
-        document.getElementById("pinDisplay").textContent = "•".repeat(pinBuffer.length);
+      const pinEl = document.getElementById("kioskPinInput");
+      if (pinEl.value.length < 6) {
+        pinEl.value += digit;
       }
     }
 
     function clearPin() {
-      pinBuffer = "";
-      document.getElementById("pinDisplay").textContent = "";
+      document.getElementById("kioskPinInput").value = "";
     }
 
     async function submitPin() {
-      if (!pinBuffer) return;
-      const entered = pinBuffer;
+      const pinEl = document.getElementById("kioskPinInput");
+      const entered = pinEl.value.trim();
+      const kioskUid = document.getElementById("kioskRfidInput").value.trim();
+
+      if (!entered) {
+        setTerminalMessage("⚠️ Wpisz lub wklej kod PIN przed zatwierdzeniem.", "warn");
+        pinEl.focus();
+        return;
+      }
+
+      // Jeśli użytkownik wkleił zarówno RFID, jak i PIN bez wcześniejszego kliknięcia „Przyłóż”
+      if (!authSessionActive) {
+        if (!kioskUid) {
+          setTerminalMessage("⚠️ Najpierw wklej identyfikator karty RFID.", "warn");
+          document.getElementById("kioskRfidInput").focus();
+          return;
+        }
+        const rfidOk = await scanRfid(kioskUid, false);
+        if (!rfidOk) return;
+      }
+
       clearPin();
       stopCountdown();
-      document.getElementById("termMsg").textContent = "Weryfikacja kodu PIN...";
-      await sendControl("PIN", { pin: entered });
-      if (entered === "4321") {
-        document.getElementById("termMsg").textContent = "✅ Autoryzacja poprawna — system rozbrojony (DISARMED).";
+      const prevState = currentSystemState;
+      setTerminalMessage("Weryfikacja kodu PIN...", "info");
+
+      const res = await sendControl("PIN", { pin: entered });
+      if (!res) return;
+
+      const backendState = res.ack?.state;
+      if (backendState === "DISARMED") {
+        terminalUnlocked = true;
+        document.getElementById("kioskRfidInput").value = "";
+        applyStateToUI(backendState, null);
+        setTerminalMessage("✅ Autoryzacja poprawna — system rozbrojony, dostęp przyznany.", "ok");
+      } else if (backendState === "ALARM") {
+        terminalUnlocked = false;
+        applyStateToUI(backendState, null);
+        setTerminalMessage("❌ Nieznana karta RFID lub błędny kod PIN — stan: ALARM! Wklej poprawną kartę i spróbuj ponownie.", "err");
+      } else if (backendState === "LOCKDOWN") {
+        terminalUnlocked = false;
+        applyStateToUI(backendState, null);
+        setTerminalMessage("🔒 Nieznana karta RFID lub błędny kod PIN — utrzymano blokadę LOCKDOWN.", "err");
       } else {
-        document.getElementById("termMsg").textContent = "❌ Błędny kod PIN — wyzwolono ALARM!";
+        terminalUnlocked = false;
+        applyStateToUI(backendState || prevState, null);
+        setTerminalMessage("⚠️ Sesja autoryzacji nieaktywna — przyłóż kartę RFID ponownie.", "warn");
       }
-      setTimeout(fetchStatus, 350);
-      setTimeout(fetchAlarms, 800);
+
+      setTimeout(fetchStatus, 250);
+      setTimeout(fetchAlarms, 700);
+    }
+
+    async function triggerRemoteCommand(action) {
+      const res = await sendControl(action);
+      if (!res) return;
+
+      const backendState = res.ack?.state;
+      if (backendState) {
+        applyStateToUI(backendState, null);
+      }
+
+      if (action === "ARM" && backendState !== "ARMED") {
+        const ackEl = document.getElementById("ackStatus");
+        ackEl.textContent = `⚠️ Komenda ARM zignorowana przez węzeł — aktualny stan to ${backendState} (wymagany DISARMED).`;
+      } else if (action === "LOCKDOWN" && backendState === "LOCKDOWN") {
+        stopCountdown();
+        clearPin();
+        terminalUnlocked = false;
+        setTerminalMessage("🔒 Aktywowano zdalną blokadę krytyczną (LOCKDOWN).", "err");
+      }
     }
 
     async function sendControl(action, extra = {}) {
@@ -494,7 +1052,8 @@
         });
         const data = await res.json();
         if (res.ok) {
-          ackEl.textContent = `✅ Komenda ${action} wykonana (ACK w ${data.latency_ms ?? "<50"} ms)`;
+          const slaTag = data.within_400ms_sla ? "SLA ≤ 400 ms OK" : "SLA > 400 ms";
+          ackEl.textContent = `✅ Komenda ${action} → stan: ${data.ack?.state ?? "?"} (ACK w ${data.latency_ms ?? "<50"} ms | ${slaTag})`;
           setTimeout(fetchStatus, 250);
           return data;
         } else {
@@ -505,6 +1064,21 @@
       }
       return null;
     }
+
+    // Obsługa klawisza Enter w polach RFID i PIN
+    document.getElementById("kioskRfidInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        scanKioskRfid();
+      }
+    });
+
+    document.getElementById("kioskPinInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitPin();
+      }
+    });
 
     fetchStatus();
     fetchAlarms();
