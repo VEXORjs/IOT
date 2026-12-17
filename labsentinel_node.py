@@ -93,7 +93,7 @@ class VideoMotionDetector:
                 sha.update(chunk)
 
         digest = sha.hexdigest()
-        print(f"🎥 [ALARM WIDEO] {filepath} | SHA-256: {digest[:16]}...")
+        print(f"[ALARM WIDEO] {filepath} | SHA-256: {digest[:16]}...")
         return {"evidence_file": filepath, "sha256": digest, "frames": len(frames)}
 
     def release(self):

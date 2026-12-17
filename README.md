@@ -66,14 +66,23 @@ Węzeł brzegowy pracuje w oparciu o 6-stanową maszynę stanów (`transitions`)
 
 ### Uruchomienie jednym poleceniem
 
-Skopiuj `.env.example` do `.env`, ustaw własny token InfluxDB i uruchom polecenie z katalogu głównego. Plik `.env` jest ignorowany przez Git, więc nie dodawaj go do repozytorium.
+Utwórz plik `.env` w katalogu głównym i skonfiguruj połączenie z InfluxDB. Plik `.env` jest ignorowany przez Git, więc nie dodawaj go do repozytorium.
 
-```bash
-cp .env.example .env
-docker compose up --build -d
+Jeśli używasz już istniejącego katalogu `influxdb-data`, wartości `INFLUXDB_ORG` i `INFLUXDB_BUCKET` muszą dokładnie odpowiadać nazwom organizacji i bucketu zapisanym w tej bazie. Zmienne `DOCKER_INFLUXDB_INIT_*` działają tylko przy pierwszej inicjalizacji i nie zmieniają istniejącego wolumenu. Nie zakładaj, że nazwy to `a`, `labsentinel_org` lub `telemetry` — sprawdź je w UI InfluxDB (`http://localhost:8086`) i ustaw w lokalnym `.env`:
+
+```dotenv
+INFLUXDB_ORG=<istniejąca-nazwa-organizacji>
+INFLUXDB_BUCKET=<istniejąca-nazwa-bucketu>
+INFLUXDB_TOKEN=<lokalny-token-z-prawem-odczytu-i-zapisu>
 ```
 
-Jeśli używasz już istniejącego katalogu `influxdb-data`, zmienne `INFLUXDB_ORG` i `INFLUXDB_BUCKET` muszą odpowiadać organizacji i bucketowi zapisanym w tej bazie — wartości `DOCKER_INFLUXDB_INIT_*` nie zmieniają zainicjalizowanego wolumenu. Dla odzyskanego środowiska ustaw w `.env` odpowiednio `INFLUXDB_ORG=a` i `INFLUXDB_BUCKET=a`; token utwórz w lokalnym UI InfluxDB i zapisz wyłącznie w `.env`.
+Jeśli log zawiera `organization name "..." not found`, skonfiguruj `INFLUXDB_ORG` zgodnie z nazwą istniejącej organizacji, a nie z nazwą bucketu. Po zmianie odtwórz API i Grafanę: `docker compose up -d --force-recreate backend_api grafana`. Nie usuwaj `influxdb-data` ani nie używaj `docker compose down -v`, aby zachować dane.
+
+Po uzupełnieniu `.env` uruchom stos z katalogu głównego:
+
+```bash
+docker compose up --build -d
+```
 
 ### Dostępne interfejsy i dane logowania
 

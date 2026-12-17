@@ -34,10 +34,10 @@ def create_node() -> LabSentinelNode:
 def print_status_panel(node: LabSentinelNode):
     """Wyświetla pełny stan węzła, aktuatorów, autoryzacji oraz bufora SQLite."""
     buf = node.buffer.counts()
-    net_status = "🟢 ONLINE (MQTT TLS)" if node.is_connected else "🔴 OFFLINE (Bufor SQLite)"
+    net_status = "ONLINE (MQTT TLS)" if node.is_connected else "OFFLINE (Bufor SQLite)"
     auth_status = f"TAK (oczekiwanie na PIN dla {node.current_rfid})" if node.auth_in_progress else "NIE"
 
-    print("\n" + "═" * 64)
+    print("\n" + "-" * 64)
     print(f" STAN SYSTEMU : {node.state}")
     print(f" SIEĆ         : {net_status}")
     print(f" AUTORYZACJA  : {auth_status}")
@@ -48,7 +48,7 @@ def print_status_panel(node: LabSentinelNode):
         f"Syrena={'ON' if node.actuators['siren_strobe'] else 'OFF'}"
     )
     print(f" BUFOR SQLITE : Telemetria={buf['telemetry']} wpisów | Zdarzenia krytyczne={buf['events']}")
-    print("═" * 64)
+    print("-" * 64)
 
 
 def transition_to_state(node: LabSentinelNode, target: str) -> LabSentinelNode:
@@ -61,14 +61,14 @@ def transition_to_state(node: LabSentinelNode, target: str) -> LabSentinelNode:
         node.current_rfid = None
 
     if target == "BOOT":
-        print("\n🔄 Stan BOOT jest stanem początkowym — wykonuję restart węzła (BOOT ➔ DISARMED)...")
+        print("\nStan BOOT jest stanem początkowym — wykonuję restart węzła (BOOT -> DISARMED)...")
         node.stop()
         new_node = create_node()
-        print("✅ Węzeł przeszedł cykl BOOT ➔ system_ready() ➔ DISARMED.")
+        print("Węzeł przeszedł cykl BOOT -> system_ready() -> DISARMED.")
         return new_node
 
     if node.state == target:
-        print(f"\nℹ️ System znajduje się już w stanie {target}.")
+        print(f"\nSystem znajduje się już w stanie {target}.")
         return node
 
     # Budowanie listy kroków pośrednich zgodnie z grafem przejść maszyny stanów
@@ -89,7 +89,7 @@ def transition_to_state(node: LabSentinelNode, target: str) -> LabSentinelNode:
         )
         if need_disarmed and sim_state != "DISARMED":
             steps.append((
-                f"Autoryzacja RFID ({VALID_UID}) + PIN ({VALID_PIN}) ➔ DISARMED",
+                f"Autoryzacja RFID ({VALID_UID}) + PIN ({VALID_PIN}) -> DISARMED",
                 lambda: (node.handle_rfid(VALID_UID), node.handle_pin(VALID_PIN)),
             ))
             sim_state = "DISARMED"
@@ -97,7 +97,7 @@ def transition_to_state(node: LabSentinelNode, target: str) -> LabSentinelNode:
         # 2. Jeśli docelowy stan wymaga przejścia przez ARMED
         if target in ("ARMED", "OCCUPIED") and sim_state == "DISARMED":
             steps.append((
-                "Wysłanie komendy ARM ➔ ARMED",
+                "Wysłanie komendy ARM -> ARMED",
                 lambda: node.handle_control_commands({"action": "ARM", "cmd_id": f"cli-{int(time.time())}"}),
             ))
             sim_state = "ARMED"
@@ -105,7 +105,7 @@ def transition_to_state(node: LabSentinelNode, target: str) -> LabSentinelNode:
         # 3. Ostatni krok dla OCCUPIED lub ALARM
         if target == "OCCUPIED" and sim_state == "ARMED":
             steps.append((
-                "Wykrycie obecności z 2 źródeł (kamera=1, PIR=1) ➔ OCCUPIED",
+                "Wykrycie obecności z 2 źródeł (kamera=1, PIR=1) -> OCCUPIED",
                 lambda: node.process_sensor_data({
                     "temperature": 22.5,
                     "humidity": 45.0,
@@ -118,18 +118,18 @@ def transition_to_state(node: LabSentinelNode, target: str) -> LabSentinelNode:
             sim_state = "OCCUPIED"
         elif target == "ALARM" and sim_state != "ALARM":
             steps.append((
-                f"Symulacja nieznanej karty RFID ({BAD_UID}) ➔ ALARM",
+                f"Symulacja nieznanej karty RFID ({BAD_UID}) -> ALARM",
                 lambda: node.handle_rfid(BAD_UID),
             ))
             sim_state = "ALARM"
 
-    print(f"\n🧭 Planowana trasa przejść z {node.state} do {target} ({len(steps)} krok/i):")
+    print(f"\nPlanowana trasa przejść z {node.state} do {target} ({len(steps)} krok/i):")
     for idx, (desc, action_fn) in enumerate(steps, start=1):
-        print(f"   ▶ Krok {idx}/{len(steps)}: {desc}")
+        print(f"   Krok {idx}/{len(steps)}: {desc}")
         action_fn()
         time.sleep(0.45)
 
-    print(f"✅ Osiągnięto stan docelowy: {node.state}")
+    print(f"Osiągnięto stan docelowy: {node.state}")
     return node
 
 
@@ -155,7 +155,7 @@ def menu_select_state(node: LabSentinelNode) -> LabSentinelNode:
     target = state_map.get(raw, raw)
 
     if target not in LabSentinelNode.states:
-        print("❌ Nieznany stan maszyny — anulowano.")
+        print("Nieznany stan maszyny — anulowano.")
         return node
 
     return transition_to_state(node, target)
@@ -179,7 +179,7 @@ def menu_sensors(node: LabSentinelNode):
         cam = parse_val("Kamera - ruch [0 / 1 / none] (domyślnie 1): ", 1, int)
         pir = parse_val("Czujnik PIR - obecność [0 / 1 / none] (domyślnie 1): ", 1, int)
     except ValueError:
-        print("❌ Błędny format liczby — anulowano.")
+        print("Błędny format liczby — anulowano.")
         return
 
     payload = {
@@ -190,7 +190,7 @@ def menu_sensors(node: LabSentinelNode):
         "motion_camera": cam,
         "presence_pir": pir,
     }
-    print(f"➡️ Wysyłam odczyt do węzła: {payload}")
+    print(f"Wysyłam odczyt do węzła: {payload}")
     node.process_sensor_data(payload)
 
 
@@ -218,7 +218,7 @@ def main():
                 menu_sensors(node)
 
             elif choice == "3":
-                print("🎞️ Przetwarzanie ~6.25 s nagrania people-detection.mp4 (25 kroków co ~0.25 s)...")
+                print("Przetwarzanie ~6.25 s nagrania people-detection.mp4 (25 kroków co ~0.25 s)...")
                 for i in range(25):
                     readings = node.generate_readings()
                     node.process_sensor_data(readings)
@@ -242,26 +242,26 @@ def main():
                 node.handle_pin(pin)
 
             elif choice == "6":
-                print("🔌 Odłączam klienta MQTT...")
+                print("Odłączam klienta MQTT...")
                 node.client.loop_stop()
                 node.client.disconnect()
                 node.is_connected = False
 
             elif choice == "7":
-                print("🌐 Wznawiam połączenie z brokerem MQTT...")
+                print("Wznawiam połączenie z brokerem MQTT...")
                 try:
                     node.client.reconnect()
                     node.client.loop_start()
                     time.sleep(1.2)
                 except Exception as e:
-                    print(f"❌ Błąd połączenia z brokerem: {e}")
+                    print(f"Błąd połączenia z brokerem: {e}")
 
             elif choice == "0":
                 print("Zamykanie symulatora...")
                 break
 
             else:
-                print("❌ Nieznana opcja.")
+                print("Nieznana opcja.")
 
     finally:
         node.stop()

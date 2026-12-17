@@ -876,7 +876,7 @@
               Przerwij
             </button>
             <a id="grafanaLink" class="action-btn btn-grafana" href="http://localhost:3000" target="_blank" rel="noopener">
-              Otwórz Grafanę ↗
+              Otwórz Grafanę
             </a>
           </div>
         </div>
@@ -923,7 +923,7 @@
               <strong>Uwaga:</strong> Losowe awarie czujników (5%) oraz generowanie odczytów
               <code>motion_camera</code> i <code>presence_pir</code> działają automatycznie w pętli węzła co 2 s
               — API sterujące nie ma komendy wymuszającej odczyt czujników, dlatego przejście
-              <code>ARMED → OCCUPIED</code> jest testowane poprzez realne nasłuchiwanie statusu węzła.
+              <code>ARMED -> OCCUPIED</code> jest testowane poprzez realne nasłuchiwanie statusu węzła.
               W scenariuszu <code>RESET</code> wymagany jest zaktualizowany <code>labsentinel_node.py</code>
               oraz obsługa akcji <code>RESET</code> w <code>backend_api.py</code>.
             </div>
@@ -974,7 +974,7 @@
         group: "auth",
         cssCat: "cat-auth",
         title: "Poprawna autoryzacja 2FA",
-        stepsText: "RFID(valid) → 0.6 s → PIN(valid)",
+        stepsText: "RFID(valid) -> 0.6 s -> PIN(valid)",
         desc: "Autoryzuje wejście i rozbraja system z dowolnego stanu (ARMED, OCCUPIED, ALARM, LOCKDOWN).",
         expect: "Oczekiwany stan: DISARMED",
         run: runAuth2faOk
@@ -984,7 +984,7 @@
         group: "auth",
         cssCat: "cat-auth",
         title: "Uzbrojenie strefy (ARM)",
-        stepsText: "[2FA → DISARMED] → ARM",
+        stepsText: "[2FA -> DISARMED] -> ARM",
         desc: "Jeśli system nie jest w DISARMED, najpierw wykonuje 2FA, a następnie wysyła komendę ARM.",
         expect: "Oczekiwany stan: ARMED",
         run: runArmCycle
@@ -993,18 +993,18 @@
         id: "full_e2e",
         group: "auth",
         cssCat: "cat-auth",
-        title: "Pełny cykl E2E (ALARM → 2FA → ARM)",
-        stepsText: "RFID(obca) → 2 s → 2FA → 1 s → ARM",
+        title: "Pełny cykl E2E (ALARM -> 2FA -> ARM)",
+        stepsText: "RFID(obca) -> 2 s -> 2FA -> 1 s -> ARM",
         desc: "Wyzwala alarm i nagranie dowodowe, rozbraja poprawnym 2FA i ponownie uzbraja strefę.",
-        expect: "Przejście: ALARM → DISARMED → ARMED",
+        expect: "Przejście: ALARM -> DISARMED -> ARMED",
         run: runFullE2e
       },
       {
         id: "watch_occupied",
         group: "auth",
         cssCat: "cat-auth",
-        title: "Obserwacja ARMED → OCCUPIED",
-        stepsText: "[→ ARMED] → nasłuch /api/status (40 s)",
+        title: "Obserwacja ARMED -> OCCUPIED",
+        stepsText: "[ARMED] -> nasłuch /api/status (40 s)",
         desc: "Ustawia ARMED i czeka na detekcje z kamery oraz PIR w oknie 10 s.",
         expect: "Oczekiwany stan: OCCUPIED",
         run: runWatchOccupied
@@ -1026,7 +1026,7 @@
         group: "alarm",
         cssCat: "cat-alarm",
         title: "Błędny kod PIN",
-        stepsText: "RFID(valid) → 0.6 s → PIN(błędny)",
+        stepsText: "RFID(valid) -> 0.6 s -> PIN(błędny)",
         desc: "Poprawnie rozpoczyna sesję kartą, po czym celowo podaje błędny PIN.",
         expect: "Oczekiwany stan: ALARM",
         run: runWrongPin
@@ -1036,7 +1036,7 @@
         group: "alarm",
         cssCat: "cat-alarm",
         title: "Duplikat skanu RFID",
-        stepsText: "RFID(valid) → 0.5 s → RFID(valid)",
+        stepsText: "RFID(valid) -> 0.5 s -> RFID(valid)",
         desc: "Wysyła drugi skan karty w trakcie otwartej sesji PIN (bez blokady przeglądarki).",
         expect: "Oczekiwany stan: ALARM",
         run: runDuplicateRfid
@@ -1046,7 +1046,7 @@
         group: "alarm",
         cssCat: "cat-alarm",
         title: "Timeout wpisania PIN-u",
-        stepsText: "RFID(valid) → oczekiwanie 11 s",
+        stepsText: "RFID(valid) -> oczekiwanie 11 s",
         desc: "Nie podaje PIN-u po skanie karty i weryfikuje reakcję timera auth_timeout() węzła.",
         expect: "Oczekiwany stan: ALARM",
         run: runPinTimeout
@@ -1068,7 +1068,7 @@
         group: "security",
         cssCat: "cat-sec",
         title: "Odporność stanu LOCKDOWN",
-        stepsText: "LOCKDOWN → ARM → RFID(obca) → błędny PIN",
+        stepsText: "LOCKDOWN -> ARM -> RFID(obca) -> błędny PIN",
         desc: "Weryfikuje, że ARM oraz nieudana autoryzacja nie zrzucają blokady LOCKDOWN do ALARM.",
         expect: "Utrzymany stan: LOCKDOWN",
         run: runLockdownResilience
@@ -1088,7 +1088,7 @@
         group: "security",
         cssCat: "cat-sec",
         title: "Test opóźnień ACK / SLA",
-        stepsText: "RFID → PIN → ARM → ARM → LOCKDOWN",
+        stepsText: "RFID -> PIN -> ARM -> ARM -> LOCKDOWN",
         desc: "Mierzy rzeczywisty czas odpowiedzi ACK (min / śr / max) względem progu SLA ≤ 400 ms.",
         expect: "Wszystkie ACK ≤ 400 ms",
         run: runSlaLatency
@@ -1180,7 +1180,7 @@
           <div class="sc-foot">
             <span class="sc-expect"></span>
             <button type="button" class="action-btn btn-primary btn-mini sc-run-btn" id="btn-${sc.id}">
-              ▶ Uruchom
+              Uruchom
             </button>
           </div>
         `;
@@ -1339,9 +1339,9 @@
             duration_ms: durationMs
           })
         });
-        if (!res.ok) appendLog(`⚠️ Nie udało się zapisać statusu ${status} scenariusza w Grafanie (HTTP ${res.status}).`, "warn");
+        if (!res.ok) appendLog(`Nie udało się zapisać statusu ${status} scenariusza w Grafanie (HTTP ${res.status}).`, "warn");
       } catch (_) {
-        appendLog(`⚠️ Brak połączenia z API podczas zapisu statusu ${status} scenariusza do Grafany.`, "warn");
+        appendLog(`Brak połączenia z API podczas zapisu statusu ${status} scenariusza do Grafany.`, "warn");
       }
     }
 
@@ -1350,11 +1350,11 @@
       const shownExtra = { ...extra };
       if (shownExtra.pin !== undefined) shownExtra.pin = "*".repeat(String(shownExtra.pin).length || 4);
       const reqDesc = label || `${action}${Object.keys(shownExtra).length ? " " + JSON.stringify(shownExtra) : ""}`;
-      appendLog(`→ POST /api/command (${reqDesc})`, "cmd");
+      appendLog(`POST /api/command (${reqDesc})`, "cmd");
 
       const { ok, status, data } = await sendCommandApi(action, extra);
       if (!ok) {
-        appendLog(`← HTTP ${status}: ${data.detail || "błąd komendy"}`, "err");
+        appendLog(`HTTP ${status}: ${data.detail || "błąd komendy"}`, "err");
         return { ok: false, status, state: null, latency: null, slaOk: null, data };
       }
 
@@ -1367,7 +1367,7 @@
         renderKioskStatus(st);
         renderTechStatePill(st);
       }
-      appendLog(`← ACK: state=${st ?? "?"} | ${lat ?? "?"} ms | ${slaText}`, "info");
+      appendLog(`ACK: state=${st ?? "?"} | ${lat ?? "?"} ms | ${slaText}`, "info");
       return { ok: true, status, state: st, latency: lat, slaOk, data };
     }
 
@@ -1389,7 +1389,7 @@
         const hash = ev.sha256 || latest.sha256;
         if (file || hash) {
           const shortHash = hash && hash.length > 20 ? `${hash.slice(0, 16)}...${hash.slice(-8)}` : (hash || "brak");
-          appendLog(`🎥 Najnowszy dowód: ${file || "—"} | SHA-256: ${shortHash}`, "ok");
+          appendLog(`Najnowszy dowód: ${file || "—"} | SHA-256: ${shortHash}`, "ok");
         }
       } catch (_) {}
     }
@@ -1411,7 +1411,7 @@
       setScenarioBadge(sc.id, "W TOKU", "run");
       document.getElementById("logActiveName").textContent = `Uruchomiony: ${sc.title}`;
       setLogProgress(0, "");
-      appendLog(`▶ SCENARIUSZ: ${sc.title}`, "sep");
+      appendLog(`SCENARIUSZ: ${sc.title}`, "sep");
       await reportScenarioRun(sc, runId, "STARTED");
 
       let result = "info";
@@ -1421,25 +1421,25 @@
         if (result === "pass") {
           finalStatus = "PASS";
           setScenarioBadge(sc.id, "PASS", "pass");
-          appendLog(`✅ Wynik: PASS (${sc.title})`, "ok");
+          appendLog(`Wynik: PASS (${sc.title})`, "ok");
         } else if (result === "fail") {
           finalStatus = "FAIL";
           setScenarioBadge(sc.id, "FAIL", "fail");
-          appendLog(`❌ Wynik: FAIL (${sc.title})`, "err");
+          appendLog(`Wynik: FAIL (${sc.title})`, "err");
         } else {
           finalStatus = "INFO";
           setScenarioBadge(sc.id, "INFO", "info");
-          appendLog(`ℹ️ Zakończono ze statusem INFO (${sc.title})`, "warn");
+          appendLog(`Zakończono ze statusem INFO (${sc.title})`, "warn");
         }
       } catch (err) {
         if (err instanceof ScenarioCancelledError) {
           finalStatus = "CANCELLED";
           setScenarioBadge(sc.id, "PRZERWANO", "info");
-          appendLog("⏹️ Przerwano scenariusz. Jeśli sesja RFID była otwarta, poczekaj 10 s lub uruchom RESET.", "warn");
+          appendLog("Przerwano scenariusz. Jeśli sesja RFID była otwarta, poczekaj 10 s lub uruchom RESET.", "warn");
         } else {
           finalStatus = "ERROR";
           setScenarioBadge(sc.id, "BŁĄD", "fail");
-          appendLog(`❌ Błąd sieci / wykonania: ${err.message || err}`, "err");
+          appendLog(`Błąd sieci / wykonania: ${err.message || err}`, "err");
         }
       } finally {
         await fetchStatus();
@@ -1534,7 +1534,7 @@
         const cam = s.motion_camera === undefined ? "?" : s.motion_camera;
         const pir = s.presence_pir === undefined ? "?" : s.presence_pir;
         if (data?.state === "OCCUPIED") {
-          appendLog(`Wykryto przejście ARMED → OCCUPIED (camera=${cam}, pir=${pir}).`, "ok");
+          appendLog(`Wykryto przejście ARMED -> OCCUPIED (camera=${cam}, pir=${pir}).`, "ok");
           return "pass";
         }
         const elapsed = Date.now() - start;
@@ -1766,9 +1766,9 @@
           clearPin();
           await fetchStatus();
           if (currentSystemState === "LOCKDOWN") {
-            setTerminalMessage("⏰ Czas na wpisanie PIN upłynął — utrzymano stan LOCKDOWN.", "err");
+            setTerminalMessage("Czas na wpisanie PIN upłynął — utrzymano stan LOCKDOWN.", "err");
           } else {
-            setTerminalMessage("⏰ Czas na wpisanie kodu PIN upłynął — stan: ALARM! Wklej kartę i spróbuj ponownie.", "err");
+            setTerminalMessage("Czas na wpisanie kodu PIN upłynął — stan: ALARM! Wklej kartę i spróbuj ponownie.", "err");
           }
         } else {
           setTimerWidth((left / 10.0) * 100);
@@ -1790,9 +1790,9 @@
           setTimeout(fetchStatus, 250);
           return data;
         }
-        setTerminalMessage(`⚠️ Błąd komendy ${action}: ${data.detail || status}`, "err");
+        setTerminalMessage(`Błąd komendy ${action}: ${data.detail || status}`, "err");
       } catch (_) {
-        setTerminalMessage(`❌ Błąd sieci podczas wysyłania komendy ${action}.`, "err");
+        setTerminalMessage(`Błąd sieci podczas wysyłania komendy ${action}.`, "err");
       }
       return null;
     }
@@ -1800,12 +1800,12 @@
     async function scanKioskRfid(focusPinAfter = true) {
       const cleanUid = document.getElementById("kioskRfidInput").value.trim();
       if (!cleanUid) {
-        setTerminalMessage("⚠️ Wklej najpierw identyfikator karty RFID.", "warn");
+        setTerminalMessage("Wklej najpierw identyfikator karty RFID.", "warn");
         return false;
       }
 
       if (authSessionActive) {
-        setTerminalMessage("⏳ Sesja dla tej karty już trwa — wpisz PIN i kliknij OK (lub poczekaj na koniec odliczania).", "warn");
+        setTerminalMessage("Sesja dla tej karty już trwa — wpisz PIN i kliknij OK (lub poczekaj na koniec odliczania).", "warn");
         if (focusPinAfter) document.getElementById("kioskPinInput").focus();
         return true;
       }
@@ -1824,7 +1824,7 @@
         currentSystemState = backendState;
         renderKioskStatus(backendState);
         renderTechStatePill(backendState);
-        setTerminalMessage(`🚫 Nieznana karta (${cleanUid}) — wyzwolono ALARM! Wklej poprawną kartę i PIN, aby rozbroić.`, "err");
+        setTerminalMessage(`Nieznana karta (${cleanUid}) — wyzwolono ALARM! Wklej poprawną kartę i PIN, aby rozbroić.`, "err");
         return false;
       }
 
@@ -1852,14 +1852,14 @@
       const kioskUid = document.getElementById("kioskRfidInput").value.trim();
 
       if (!entered) {
-        setTerminalMessage("⚠️ Wpisz lub wklej kod PIN przed zatwierdzeniem.", "warn");
+        setTerminalMessage("Wpisz lub wklej kod PIN przed zatwierdzeniem.", "warn");
         pinEl.focus();
         return;
       }
 
       if (!authSessionActive) {
         if (!kioskUid) {
-          setTerminalMessage("⚠️ Najpierw wklej identyfikator karty RFID.", "warn");
+          setTerminalMessage("Najpierw wklej identyfikator karty RFID.", "warn");
           document.getElementById("kioskRfidInput").focus();
           return;
         }
@@ -1882,25 +1882,25 @@
         currentSystemState = backendState;
         renderKioskStatus(backendState);
         renderTechStatePill(backendState);
-        setTerminalMessage("✅ Autoryzacja poprawna — system rozbrojony, dostęp przyznany.", "ok");
+        setTerminalMessage("Autoryzacja poprawna — system rozbrojony, dostęp przyznany.", "ok");
       } else if (backendState === "ALARM") {
         terminalUnlocked = false;
         currentSystemState = backendState;
         renderKioskStatus(backendState);
         renderTechStatePill(backendState);
-        setTerminalMessage("❌ Nieznana karta RFID lub błędny kod PIN — stan: ALARM! Wklej poprawną kartę i spróbuj ponownie.", "err");
+        setTerminalMessage("Nieznana karta RFID lub błędny kod PIN — stan: ALARM! Wklej poprawną kartę i spróbuj ponownie.", "err");
       } else if (backendState === "LOCKDOWN") {
         terminalUnlocked = false;
         currentSystemState = backendState;
         renderKioskStatus(backendState);
         renderTechStatePill(backendState);
-        setTerminalMessage("🔒 Nieznana karta RFID lub błędny kod PIN — utrzymano blokadę LOCKDOWN.", "err");
+        setTerminalMessage("Nieznana karta RFID lub błędny kod PIN — utrzymano blokadę LOCKDOWN.", "err");
       } else {
         terminalUnlocked = false;
         currentSystemState = backendState || prevState;
         renderKioskStatus(currentSystemState);
         renderTechStatePill(currentSystemState);
-        setTerminalMessage("⚠️ Sesja autoryzacji nieaktywna — przyłóż kartę RFID ponownie.", "warn");
+        setTerminalMessage("Sesja autoryzacji nieaktywna — przyłóż kartę RFID ponownie.", "warn");
       }
     }
 
