@@ -79,6 +79,16 @@ def save_to_influx(measurement: str, lab_id: str, ts: float, fields: dict, tags:
     return False
 
 
+def acknowledge_edge_message(client, lab_id: str, message_id: str):
+    try:
+        if uuid.UUID(hex=message_id).hex != message_id:
+            return
+    except (AttributeError, TypeError, ValueError):
+        return
+    payload = json.dumps({"timestamp": time.time(), "message_id": message_id})
+    client.publish(f"labs/{lab_id}/ingest/ack/{message_id}", payload, qos=1)
+
+
 def register_scenario_catalog(lab_id: str = "lab_01") -> bool:
     points = []
     timestamp = int(time.time() * 1000)
@@ -262,31 +272,61 @@ def on_message(client, userdata, msg):
     status = latest_status.setdefault(lab_id, {"state": "UNKNOWN", "actuators": {}, "sensors": {}, "last_seen": None})
     status["last_seen"] = time.time()
     ts = payload.get("timestamp", time.time())
+    message_id = payload.pop("_message_id", None)
 
     if category == "response":
         fut = pending_commands.pop(subtopic, None)
         if fut and not fut.done() and main_loop:
             main_loop.call_soon_threadsafe(fut.set_result, payload)
+        if message_id:
+            acknowledge_edge_message(client, lab_id, message_id)
     elif category == "hardware" and subtopic == "environment":
         status["sensors"] = payload
         fields = {k: payload.get(k) for k in ("temperature", "humidity", "lights", "noise", "motion_camera", "presence_pir")}
-        save_to_influx("environment", lab_id, ts, fields)
+        if save_to_influx("environment", lab_id, ts, fields) and message_id:
+            acknowledge_edge_message(client, lab_id, message_id)
+    elif category == "hardware" and subtopic == "rfid":
+        saved = save_to_influx(
+            "security_events",
+            lab_id,
+            ts,
+            {"valid": payload.get("valid")},
+            tags={"event_type": "RFID"},
+        )
+        if saved and message_id:
+            acknowledge_edge_message(client, lab_id, message_id)
+    elif category == "hardware" and subtopic == "pin":
+        saved = save_to_influx(
+            "security_events",
+            lab_id,
+            ts,
+            {"success": payload.get("success")},
+            tags={"event_type": "PIN"},
+        )
+        if saved and message_id:
+            acknowledge_edge_message(client, lab_id, message_id)
     elif category == "events" and subtopic == "state":
         status["state"] = payload.get("state", status["state"])
         status["actuators"] = payload.get("actuators", status["actuators"])
-        save_to_influx("security_events", lab_id, ts, {"state": status["state"]}, tags={"event_type": "STATE"})
+        saved = save_to_influx(
+            "security_events", lab_id, ts, {"state": status["state"]}, tags={"event_type": "STATE"}
+        )
+        if saved and message_id:
+            acknowledge_edge_message(client, lab_id, message_id)
     elif category == "events" and subtopic == "alarm":
         status["state"] = "ALARM"
         alarm_history.append({"lab_id": lab_id, **payload})
         del alarm_history[:-50]
         ev = payload.get("evidence") or {}
-        save_to_influx(
+        saved = save_to_influx(
             "security_events",
             lab_id,
             ts,
             {"state": "ALARM", "sha256": ev.get("sha256", ""), "file": ev.get("evidence_file", "")},
             tags={"event_type": "ALARM"},
         )
+        if saved and message_id:
+            acknowledge_edge_message(client, lab_id, message_id)
 
 
 @asynccontextmanager

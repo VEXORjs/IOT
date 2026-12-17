@@ -204,13 +204,117 @@ def test_15_offline_buffer_capacity_and_sync(node):
     assert stats["telemetry"] - initial_stats["telemetry"] == 550
     assert stats["events"] >= 1
 
-    # Symulacja odzyskania połączenia z brokerem i opróżnienia bufora
+    # Publikacja do MQTT nie jest potwierdzeniem zapisu do InfluxDB.
     mock_client = MagicMock()
     mock_client.publish.return_value = MagicMock(rc=mqtt.MQTT_ERR_SUCCESS)
     node.buffer.flush(mock_client)
 
-    assert node.buffer.counts() == {"telemetry": 0, "events": 0}
+    assert node.buffer.counts() == stats
     assert mock_client.publish.call_count == stats["telemetry"] + stats["events"]
+    node.buffer.retry_interval = 0
+    node.buffer.flush(mock_client)
+    assert mock_client.publish.call_count == 2 * (stats["telemetry"] + stats["events"])
+    published_payload = json.loads(mock_client.publish.call_args_list[0].args[1])
+    assert published_payload["_message_id"]
+
+    for call in mock_client.publish.call_args_list:
+        payload = json.loads(call.args[1])
+        node.buffer.acknowledge(payload["_message_id"])
+    assert node.buffer.counts() == {"telemetry": 0, "events": 0}
+
+
+def test_offline_buffer_migrates_existing_rows_without_dropping_them(tmp_path):
+    import sqlite3
+
+    from labsentinel_node import OfflineBuffer
+
+    db_path = str(tmp_path / "legacy_buffer.db")
+    legacy_db = sqlite3.connect(db_path)
+    legacy_db.execute("CREATE TABLE telemetry (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT)")
+    legacy_db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT)")
+    legacy_db.execute(
+        "INSERT INTO telemetry(topic, payload) VALUES (?, ?)",
+        ("labs/lab_test/hardware/environment", json.dumps({"timestamp": 1, "temperature": 22})),
+    )
+    legacy_db.execute(
+        "INSERT INTO events(topic, payload) VALUES (?, ?)",
+        ("labs/lab_test/events/state", json.dumps({"timestamp": 2, "state": "ARMED"})),
+    )
+    legacy_db.commit()
+    legacy_db.close()
+
+    buffer = OfflineBuffer(db_path)
+    try:
+        assert buffer.counts() == {"telemetry": 1, "events": 1}
+        for table in ("telemetry", "events"):
+            message_id, payload_json = buffer.db.execute(
+                f"SELECT message_id, payload FROM {table}"
+            ).fetchone()
+            assert message_id
+            assert json.loads(payload_json)["_message_id"] == message_id
+    finally:
+        buffer.close()
+
+
+def test_edge_outbox_is_removed_only_after_influx_ack(node, monkeypatch):
+    from types import SimpleNamespace
+
+    import backend_api
+
+    topic = f"labs/{node.lab_id}/hardware/environment"
+    node._send(topic, {"timestamp": time.time(), "temperature": 23.0})
+    buffered = node.buffer.db.execute(
+        "SELECT message_id, payload FROM telemetry WHERE topic = ? ORDER BY id DESC LIMIT 1",
+        (topic,),
+    ).fetchone()
+    message_id, payload_json = buffered
+    payload = json.loads(payload_json)
+    assert payload["_message_id"] == message_id
+
+    node.is_connected = True
+    node.buffer.flush(node.client)
+
+    original_save = backend_api.save_to_influx
+    original_publish = backend_api.mqtt_client.publish
+    original_connected = backend_api.mqtt_client.is_connected
+    acknowledgements = []
+
+    def publish_ack(ack_topic, ack_payload, qos=0, retain=False):
+        acknowledgements.append((ack_topic, qos))
+        node.on_message(
+            node.client,
+            None,
+            SimpleNamespace(topic=ack_topic, payload=ack_payload.encode("utf-8")),
+        )
+        return SimpleNamespace(rc=mqtt.MQTT_ERR_SUCCESS)
+
+    monkeypatch.setattr(backend_api.mqtt_client, "publish", publish_ack)
+    monkeypatch.setattr(backend_api.mqtt_client, "is_connected", lambda: True)
+    try:
+        monkeypatch.setattr(backend_api, "save_to_influx", lambda *args, **kwargs: False)
+        backend_api.on_message(
+            backend_api.mqtt_client,
+            None,
+            SimpleNamespace(topic=topic, payload=payload_json.encode("utf-8")),
+        )
+        assert node.buffer.counts()["telemetry"] >= 1
+        assert acknowledgements == []
+
+        monkeypatch.setattr(backend_api, "save_to_influx", lambda *args, **kwargs: True)
+        backend_api.on_message(
+            backend_api.mqtt_client,
+            None,
+            SimpleNamespace(topic=topic, payload=payload_json.encode("utf-8")),
+        )
+        assert acknowledgements == [(f"labs/{node.lab_id}/ingest/ack/{message_id}", 1)]
+        assert node.buffer.db.execute(
+            "SELECT COUNT(*) FROM telemetry WHERE message_id = ?", (message_id,)
+        ).fetchone()[0] == 0
+    finally:
+        node.is_connected = False
+        monkeypatch.setattr(backend_api, "save_to_influx", original_save)
+        monkeypatch.setattr(backend_api.mqtt_client, "publish", original_publish)
+        monkeypatch.setattr(backend_api.mqtt_client, "is_connected", original_connected)
 
 
 def test_16_alarm_saves_video_evidence_with_valid_sha256(node, tmp_path):

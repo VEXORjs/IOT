@@ -8,6 +8,7 @@ import signal
 import sqlite3
 import threading
 import time
+import uuid
 import cv2
 import paho.mqtt.client as mqtt
 from transitions import Machine
@@ -106,38 +107,100 @@ class VideoMotionDetector:
 
 
 class OfflineBuffer:
-    """Lokalny bufor SQLite: min. 500 wpisów telemetrii (limit 1000) + komplet zdarzeń krytycznych."""
+    """Trwały outbox SQLite; wpisy są usuwane dopiero po potwierdzeniu zapisu do InfluxDB."""
 
-    def __init__(self, db_path: str, max_telemetry: int = 1000):
-        self.max_telemetry = max_telemetry
+    def __init__(self, db_path: str, max_telemetry: int | None = None, retry_interval: float = 5.0):
+        self.retry_interval = retry_interval
         self.lock = threading.Lock()
         self.db = sqlite3.connect(db_path, timeout=10.0, check_same_thread=False)
         with self.lock:
-            self.db.execute("CREATE TABLE IF NOT EXISTS telemetry (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT)")
-            self.db.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT)")
-            self.db.commit()
-
-    def enqueue(self, topic: str, payload_dict: dict, critical: bool = False):
-        payload_json = json.dumps(payload_dict)
-        with self.lock:
-            if critical:
-                self.db.execute("INSERT INTO events(topic, payload) VALUES (?, ?)", (topic, payload_json))
-            else:
-                self.db.execute("INSERT INTO telemetry(topic, payload) VALUES (?, ?)", (topic, payload_json))
+            for table in ("telemetry", "events"):
                 self.db.execute(
-                    "DELETE FROM telemetry WHERE id NOT IN (SELECT id FROM telemetry ORDER BY id DESC LIMIT ?)",
-                    (self.max_telemetry,),
+                    f"CREATE TABLE IF NOT EXISTS {table} ("
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT, "
+                    "message_id TEXT, sent_at REAL, retain INTEGER NOT NULL DEFAULT 0)"
+                )
+                columns = {row[1] for row in self.db.execute(f"PRAGMA table_info({table})")}
+                if "message_id" not in columns:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN message_id TEXT")
+                if "sent_at" not in columns:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN sent_at REAL")
+                if "retain" not in columns:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN retain INTEGER NOT NULL DEFAULT 0")
+                self._migrate_legacy_rows(table)
+                self.db.execute(
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_message_id_idx "
+                    f"ON {table}(message_id)"
                 )
             self.db.commit()
 
+    def _migrate_legacy_rows(self, table: str):
+        rows = self.db.execute(
+            f"SELECT id, payload, message_id FROM {table} WHERE message_id IS NULL"
+        ).fetchall()
+        for row_id, payload_json, _ in rows:
+            message_id = uuid.uuid4().hex
+            try:
+                payload = json.loads(payload_json)
+                if isinstance(payload, dict):
+                    payload["_message_id"] = message_id
+                    payload_json = json.dumps(payload)
+            except (TypeError, json.JSONDecodeError):
+                pass
+            self.db.execute(
+                f"UPDATE {table} SET message_id = ?, payload = ? WHERE id = ?",
+                (message_id, payload_json, row_id),
+            )
+
+    def enqueue(self, topic: str, payload_dict: dict, critical: bool = False, retain: bool = False):
+        payload = dict(payload_dict)
+        message_id = uuid.uuid4().hex
+        payload["_message_id"] = message_id
+        payload_json = json.dumps(payload)
+        table = "events" if critical else "telemetry"
+        with self.lock:
+            self.db.execute(
+                f"INSERT INTO {table}(topic, payload, message_id, sent_at, retain) VALUES (?, ?, ?, NULL, ?)",
+                (topic, payload_json, message_id, int(retain)),
+            )
+            self.db.commit()
+        return message_id
+
     def flush(self, client: mqtt.Client):
+        retry_before = time.time() - self.retry_interval
         with self.lock:
             cur = self.db.cursor()
-            for table, qos in (("events", 1), ("telemetry", 0)):
-                rows = cur.execute(f"SELECT id, topic, payload FROM {table} ORDER BY id ASC").fetchall()
-                for row_id, topic, payload in rows:
-                    if client.publish(topic, payload, qos=qos).rc == mqtt.MQTT_ERR_SUCCESS:
-                        cur.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
+            for table in ("events", "telemetry"):
+                rows = cur.execute(
+                    f"SELECT id, topic, payload, retain FROM {table} "
+                    "WHERE sent_at IS NULL OR sent_at <= ? ORDER BY id ASC",
+                    (retry_before,),
+                ).fetchall()
+                for row_id, topic, payload, retain in rows:
+                    try:
+                        info = client.publish(topic, payload, qos=1, retain=bool(retain))
+                    except Exception:
+                        continue
+                    if info.rc == mqtt.MQTT_ERR_SUCCESS:
+                        cur.execute(
+                            f"UPDATE {table} SET sent_at = ? WHERE id = ?",
+                            (time.time(), row_id),
+                        )
+            self.db.commit()
+
+    def acknowledge(self, message_id: str) -> int:
+        with self.lock:
+            deleted = 0
+            for table in ("events", "telemetry"):
+                cursor = self.db.execute(f"DELETE FROM {table} WHERE message_id = ?", (message_id,))
+                deleted += cursor.rowcount
+            self.db.commit()
+        return deleted
+
+    def reset_sent(self):
+        with self.lock:
+            for table in ("events", "telemetry"):
+                self.db.execute(f"UPDATE {table} SET sent_at = NULL")
             self.db.commit()
 
     def counts(self) -> dict:
@@ -340,12 +403,9 @@ class LabSentinelNode:
                 )
 
     def _send(self, topic: str, payload_dict: dict, critical: bool = False, retain: bool = False):
+        self.buffer.enqueue(topic, payload_dict, critical=critical, retain=retain)
         if self.is_connected:
-            info = self.client.publish(topic, json.dumps(payload_dict), qos=1 if critical else 0, retain=retain)
-            if info.rc != mqtt.MQTT_ERR_SUCCESS:
-                self.buffer.enqueue(topic, payload_dict, critical=critical)
-        else:
-            self.buffer.enqueue(topic, payload_dict, critical=critical)
+            self.buffer.flush(self.client)
 
     def start_network(self):
         try:
@@ -358,6 +418,8 @@ class LabSentinelNode:
         if rc == 0:
             self.is_connected = True
             self.client.subscribe(f"labs/{self.lab_id}/control")
+            self.client.subscribe(f"labs/{self.lab_id}/ingest/ack/#")
+            self.buffer.reset_sent()
             self.buffer.flush(self.client)
             with self.lock:
                 self._send(
@@ -371,12 +433,19 @@ class LabSentinelNode:
 
     def on_disconnect(self, client, userdata, rc):
         self.is_connected = False
+        self.buffer.reset_sent()
         self._render_lcd()
 
     def on_message(self, client, userdata, msg):
         try:
             data = json.loads(msg.payload.decode("utf-8"))
         except json.JSONDecodeError:
+            return
+
+        ack_prefix = f"labs/{self.lab_id}/ingest/ack/"
+        if msg.topic.startswith(ack_prefix):
+            message_id = msg.topic[len(ack_prefix):]
+            self.buffer.acknowledge(message_id)
             return
 
         cmd_ts = data.get("timestamp")

@@ -19,6 +19,8 @@ System składa się z 6 kontenerów zarządzanych przez **Docker Compose**:
 
 Węzeł brzegowy pracuje w oparciu o 6-stanową maszynę stanów (`transitions`), która zachowuje pełną autonomię również po utracie połączenia z brokerem MQTT:
 
+Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego outboxa SQLite (`app-data/buffer.db`), niezależnie od dostępności brokera. Po odzyskaniu MQTT kolejka jest wysyłana ponownie z QoS 1; węzeł usuwa wpisy z telemetrią i zdarzeniami dopiero po ACK backendu potwierdzającym zapis do InfluxDB. Brak ACK powoduje ponowienie, a istniejący `buffer.db` jest migrowany bez usuwania zapisanych rekordów. Zdarzenia RFID/PIN zapisują wyłącznie wynik weryfikacji — bez UID karty i jawnego PIN-u.
+
 | Stan | Opis | Światło | Wentylacja | Bariera | Syrena |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **`BOOT`** | Inicjalizacja podsystemów węzła | `OFF` | `OFF` | `CLOSED` | `OFF` |
@@ -130,11 +132,12 @@ Symulator pozwala m.in. na automatyczne przeprowadzenie maszyny przez stany poś
 * **Szyfrowanie i autoryzacja:** Komunikacja odbywa się po TLS (`port 8883`) z weryfikacją certyfikatu CA (`certs/ca.crt`). Anonimowe połączenia są zablokowane.
 * **Ochrona haseł i PIN-ów:** Kody PIN są przechowywane w pliku `auth_config.json` wyłącznie w postaci skrótów z solą (`salt$sha256`), weryfikowanych w czasie stałym (`hmac.compare_digest`), i nigdy nie są logowane jawnym tekstem.
 * **Schemat tematów MQTT (zgodny z ACL):**
-  * `labs/{lab_id}/hardware/environment` – cykliczna telemetria środowiskowa (QoS 0).
+  * `labs/{lab_id}/hardware/environment` – cykliczna telemetria środowiskowa (QoS 1; buforowana do ACK InfluxDB).
   * `labs/{lab_id}/hardware/rfid` oraz `.../pin` – zdarzenia autoryzacji (QoS 1).
   * `labs/{lab_id}/events/state` – zmiany stanów maszyny i aktuatorów (QoS 1, `retain=True`).
   * `labs/{lab_id}/events/alarm` – powiadomienie alarmowe wraz ze ścieżką do pliku MP4 i sumą kontrolną `SHA-256` (QoS 1).
   * `labs/{lab_id}/control` oraz `.../response/{cmd_id}` – zdalne sterowanie i potwierdzenia `ACK` (QoS 1).
+  * `labs/{lab_id}/ingest/ack/{message_id}` – potwierdzenie API po udanym zapisie wiadomości z węzła do InfluxDB (QoS 1).
 
 ---
 

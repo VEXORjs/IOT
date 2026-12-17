@@ -32,11 +32,13 @@ def setup_all():
         "topic write labs/lab_01/events/#\n"
         "topic write labs/lab_01/response/#\n"
         "topic read labs/lab_01/control\n\n"
+        "topic read labs/lab_01/ingest/ack/#\n\n"
         "user backend_api\n"
         "topic read labs/+/hardware/#\n"
         "topic read labs/+/events/#\n"
         "topic read labs/+/response/#\n"
         "topic write labs/+/control\n"
+        "topic write labs/+/ingest/ack/#\n"
     )
     with open("mqtt_config/acl", "w", encoding="utf-8", newline="\n") as f:
         f.write(acl_conf)
