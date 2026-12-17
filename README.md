@@ -47,7 +47,6 @@ Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego 
 ├── people-detection.mp4          # Strumień wideo do detekcji ruchu OpenCV
 ├── requirements.txt              # Zależności Pythona
 ├── test_labsentinel.py           # Testy jednostkowe oraz test przepływu API -> ACK (pytest)
-├── soak_test.py                  # Skrypt testu ACK REST -> MQTT -> węzeł
 └── grafana/
     └── provisioning/
         ├── datasources/
@@ -144,19 +143,8 @@ Symulator pozwala m.in. na automatyczne przeprowadzenie maszyny przez stany poś
 
 ## Testy Automatyczne i Weryfikacja Metryk
 
-Testy (`test_labsentinel.py`) obejmują maszynę stanów, odczyt kamery i PIR w pętli produkcyjnej, awarie czujników (`None`), uwierzytelnianie, bufor offline, dowody wideo oraz przepływ HTTP API → węzeł → ACK. Test ACK w pytest symuluje warstwę MQTT; do weryfikacji z uruchomionym brokerem służy poniższy test soak:
+Testy (`test_labsentinel.py`) obejmują maszynę stanów, odczyt kamery i PIR w pętli produkcyjnej, awarie czujników (`None`), uwierzytelnianie, bufor offline, dowody wideo oraz przepływ HTTP API → węzeł → ACK z symulacją warstwy MQTT:
 
 ```bash
 pytest -v
 ```
-
-### Test dwugodzinny ACK
-
-Po uruchomieniu stosu Docker wykonaj krótki smoke test, a następnie dwugodzinny przebieg. Komenda `RESET_SENSORS` nie zmienia stanu uzbrojenia; każde żądanie mierzy pełny przepływ REST API → MQTT → węzeł → ACK:
-
-```bash
-python soak_test.py --duration-seconds 30 --interval-seconds 2
-python soak_test.py --duration-seconds 7200 --interval-seconds 2 --report evidence/ack-soak-2h.json
-```
-
-Raport zawiera liczbę udanych i nieudanych ACK, maksimum oraz p95 opóźnienia i wynik limitu 400 ms. Test kończy się kodem błędu, jeśli wystąpi błąd lub przekroczenie SLA. Nie wpisuj wyników metrycznych ani czasu uruchomienia stosu jako zmierzonych, dopóki przebiegi nie zostaną wykonane na docelowym środowisku.
