@@ -79,6 +79,20 @@ def test_04_presence_requires_both_camera_and_pir(node):
     assert node.actuators["light_relay"] is True
 
 
+def test_04a_cleared_presence_returns_occupied_node_to_armed(node):
+    node.handle_control_commands({"action": "ARM"})
+    node.process_sensor_data({"motion_camera": 1, "presence_pir": 1})
+    assert node.state == "OCCUPIED"
+
+    node.process_sensor_data({"motion_camera": 0})
+    assert node.state == "OCCUPIED"
+
+    node.process_sensor_data({"presence_pir": 0})
+
+    assert node.state == "ARMED"
+    assert node.actuators["light_relay"] is False
+
+
 def test_04b_presence_fuses_sensor_detections_within_time_window(node, monkeypatch):
     now = [100.0]
     monkeypatch.setattr("labsentinel_node.time.monotonic", lambda: now[0])
@@ -168,6 +182,27 @@ def test_11_wrong_pin_triggers_alarm(node):
     node.handle_rfid("A1:B2:C3:D4:E5")
     node.handle_pin("0000")
     assert node.state == "ALARM"
+
+
+def test_11a_three_wrong_pins_trigger_lockdown_and_valid_pin_disarms(node):
+    uid = "A1:B2:C3:D4:E5"
+    for attempt in range(3):
+        node.handle_rfid(uid)
+        node.handle_pin("0000")
+        if attempt < 2:
+            assert node.state == "ALARM"
+        else:
+            assert node.state == "LOCKDOWN"
+
+    assert node.actuators["barrier"] == "LOCKED"
+    assert node.actuators["siren_strobe"] is True
+
+    node.handle_rfid(uid)
+    node.handle_pin("4321")
+
+    assert node.state == "DISARMED"
+    assert node.actuators["barrier"] == "OPEN"
+    assert node.actuators["siren_strobe"] is False
 
 
 def test_12_pin_timeout_triggers_alarm(node):

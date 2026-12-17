@@ -26,9 +26,9 @@ Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego 
 | **`BOOT`** | Inicjalizacja podsystemów węzła | `OFF` | `OFF` | `CLOSED` | `OFF` |
 | **`DISARMED`** | Laboratorium otwarte (dostęp swobodny) | `ON` | `ON` | `OPEN` | `OFF` |
 | **`ARMED`** | System uzbrojony, aktywny nadzór czujników | `OFF` | `OFF` | `CLOSED` | `OFF` |
-| **`OCCUPIED`** | Wykryto obecność jednocześnie z kamery i PIR | `ON` | `ON` | `CLOSED` | `OFF` |
+| **`OCCUPIED`** | Wykryto obecność z kamery i PIR; po ustaniu ruchu obu czujników system automatycznie wraca do `ARMED` | `ON` | `ON` | `CLOSED` | `OFF` |
 | **`ALARM`** | Naruszenie strefy lub błąd autoryzacji + zapis MP4 | `ON` | `OFF` | `LOCKED` | `ON` |
-| **`LOCKDOWN`** | Blokada krytyczna wymuszona zdalnie | `OFF` | `OFF` | `LOCKED` | `ON` |
+| **`LOCKDOWN`** | Blokada po 3 kolejnych błędnych PIN-ach lub komendzie zdalnej; poprawna karta i PIN przywracają `DISARMED` | `OFF` | `OFF` | `LOCKED` | `ON` |
 
 ---
 
@@ -96,7 +96,7 @@ docker compose up --build -d
 | **Grafana Dashboard** | `http://localhost:3000` | Login: `admin` \| Hasło: `admin` |
 | **InfluxDB UI** | `http://localhost:8086` | Login: `admin` \| Hasło: `adminpassword123` |
 
-Każdy z 14 scenariuszy technicznych zapisuje próbki temperatury, wilgotności, światła oraz hałasu. Gdy MQTT działa, próbki zmieniają odczyty węzła przez `/api/command`; gdy broker jest niedostępny, backend wykonuje komendę przez tokenem chronione, wewnętrzne HTTP węzła. Węzeł działa wtedy lokalnie, a telemetria i zdarzenia są zachowywane w SQLite outbox i przekazywane do InfluxDB po odzyskaniu MQTT. Port `8001` nie jest publikowany na hoście; `EDGE_API_TOKEN` należy ustawić w `.env`, aby uwierzytelniać ruch między backendem i węzłem. Po zakończeniu każdego scenariusza rejestrowany jest odczyt przywracający.
+Każdy z 14 scenariuszy technicznych zapisuje próbki temperatury, wilgotności, światła oraz hałasu. Scenariusz **Pełny cykl ARMED -> OCCUPIED -> ARMED** deterministycznie ustawia oba sygnały ruchu na `1`, a następnie na `0`, sprawdzając przejście do `OCCUPIED` i automatyczny powrót do `ARMED` bez komendy `ARM`. Gdy MQTT działa, próbki zmieniają odczyty węzła przez `/api/command`; gdy broker jest niedostępny, backend wykonuje komendę przez tokenem chronione, wewnętrzne HTTP węzła. Węzeł działa wtedy lokalnie, a telemetria i zdarzenia są zachowywane w SQLite outbox i przekazywane do InfluxDB po odzyskaniu MQTT. Port `8001` nie jest publikowany na hoście; `EDGE_API_TOKEN` należy ustawić w `.env`, aby uwierzytelniać ruch między backendem i węzłem. Po zakończeniu każdego scenariusza rejestrowany jest odczyt przywracający.
 
 W widoku **Scenariusze** uruchom **Analiza ruchu całego nagrania**, aby przetworzyć każdą klatkę `people-detection.mp4` i zapisać wynik w InfluxDB. Wykres krokowy z ostatnich 10 minut oraz tabela dokładnych czasów i indeksów klatek znajdują się w dashboardzie Grafany, w panelach **Ruch w nagraniu — oś czasu** i **Dokładne przedziały ruchu**. API udostępnia wynik pod `GET /api/video-motion-analysis`.
 

@@ -36,7 +36,7 @@ SCENARIO_CATALOG = {
     "auth_2fa_ok": {"name": "Poprawna autoryzacja 2FA", "group": "auth"},
     "arm_cycle": {"name": "Uzbrojenie strefy (ARM)", "group": "auth"},
     "full_e2e": {"name": "Pełny cykl E2E (ALARM -> 2FA -> ARM)", "group": "auth"},
-    "watch_occupied": {"name": "Obserwacja ARMED -> OCCUPIED", "group": "auth"},
+    "watch_occupied": {"name": "Pełny cykl ARMED -> OCCUPIED -> ARMED", "group": "auth"},
     "unknown_rfid": {"name": "Nieznana karta RFID", "group": "alarm"},
     "wrong_pin": {"name": "Błędny kod PIN", "group": "alarm"},
     "duplicate_rfid": {"name": "Duplikat skanu RFID", "group": "alarm"},

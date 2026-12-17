@@ -1003,10 +1003,10 @@
         id: "watch_occupied",
         group: "auth",
         cssCat: "cat-auth",
-        title: "Obserwacja ARMED -> OCCUPIED",
-        stepsText: "[ARMED] -> nasłuch /api/status (40 s)",
-        desc: "Ustawia ARMED i czeka na detekcje z kamery oraz PIR w oknie 10 s.",
-        expect: "Oczekiwany stan: OCCUPIED",
+        title: "Pełny cykl ARMED -> OCCUPIED -> ARMED",
+        stepsText: "ARMED -> kamera=1/PIR=1 -> OCCUPIED -> kamera=0/PIR=0 -> ARMED",
+        desc: "Generuje kontrolowane sygnały obecności, a następnie ich zanik i sprawdza automatyczny powrót maszyny do ARMED.",
+        expect: "Przejście: ARMED -> OCCUPIED -> ARMED",
         run: runWatchOccupied
       },
 
@@ -1661,27 +1661,26 @@
         if (!arm.ok || arm.state !== "ARMED") return "fail";
       }
 
-      appendLog("Nasłuchuję /api/status (maks. 40 s) na detekcje kamery i PIR w oknie 10 s...", "info");
-      const maxMs = 40000;
-      const start = Date.now();
-      while (Date.now() - start < maxMs) {
-        if (cancelRequested) throw new ScenarioCancelledError();
-        const data = await fetchStatus();
-        const s = data?.sensors || {};
-        const cam = s.motion_camera === undefined ? "?" : s.motion_camera;
-        const pir = s.presence_pir === undefined ? "?" : s.presence_pir;
-        if (data?.state === "OCCUPIED") {
-          appendLog(`Wykryto przejście ARMED -> OCCUPIED (camera=${cam}, pir=${pir}).`, "ok");
-          return "pass";
-        }
-        const elapsed = Date.now() - start;
-        setLogProgress((elapsed / maxMs) * 100, `Pozostało: ${Math.max(0, (maxMs - elapsed) / 1000).toFixed(0)} s`);
-        appendLog(`Odczyt: state=${data?.state ?? "?"} | camera=${cam} | pir=${pir}`, "info");
-        await cancellableSleep(2000);
+      appendLog("Generuję sygnał obecności z obu źródeł: motion_camera=1, presence_pir=1.", "info");
+      const detected = await techSend("SET_SENSORS", {
+        sensors: { motion_camera: 1, presence_pir: 1 }
+      }, "Sygnały ruchu: kamera=1, PIR=1");
+      if (!detected.ok || detected.state !== "OCCUPIED") {
+        appendLog(`Oczekiwano OCCUPIED po detekcji obu czujników, otrzymano ${detected.state ?? "?"}.`, "err");
+        return "fail";
       }
 
-      appendLog("W ciągu 40 s nie zarejestrowano detekcji z obu źródeł w oknie 10 s. Spróbuj ponownie — PIR jest losowany (~10% na cykl).", "warn");
-      return "info";
+      appendLog("Oba czujniki zgłosiły ruch; system przeszedł do OCCUPIED. Zeruję sygnały obu czujników.", "ok");
+      const cleared = await techSend("SET_SENSORS", {
+        sensors: { motion_camera: 0, presence_pir: 0 }
+      }, "Ustanie ruchu: kamera=0, PIR=0");
+      if (!cleared.ok || cleared.state !== "ARMED") {
+        appendLog(`Oczekiwano automatycznego powrotu do ARMED po ustaniu ruchu, otrzymano ${cleared.state ?? "?"}.`, "err");
+        return "fail";
+      }
+
+      appendLog("Brak ruchu z kamery i PIR przywrócił stan ARMED bez komendy ARM.", "ok");
+      return "pass";
     }
 
     async function runVideoMotionAnalysis() {

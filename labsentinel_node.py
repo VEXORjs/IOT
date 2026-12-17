@@ -305,6 +305,7 @@ class LabSentinelNode:
     ENV_DRIFT_CONFIG = {"temperature": (0.08, 0.8), "humidity": (0.20, 2.0)}
     PIR_DETECTION_PROBABILITY = 0.10
     PRESENCE_FUSION_WINDOW_SEC = 10.0
+    MAX_FAILED_PIN_ATTEMPTS = 3
 
     def __init__(
         self,
@@ -344,6 +345,7 @@ class LabSentinelNode:
         self.machine.add_transition("system_ready", "BOOT", "DISARMED")
         self.machine.add_transition("arm_system", "DISARMED", "ARMED")
         self.machine.add_transition("detect_presence", "ARMED", "OCCUPIED")
+        self.machine.add_transition("clear_presence", "OCCUPIED", "ARMED")
         self.machine.add_transition("auth_success", ["DISARMED", "ARMED", "OCCUPIED", "ALARM", "LOCKDOWN"], "DISARMED")
         self.machine.add_transition("auth_failed", ["DISARMED", "ARMED", "OCCUPIED", "ALARM"], "ALARM")
         self.machine.add_transition("auth_failed", "LOCKDOWN", "LOCKDOWN")
@@ -353,6 +355,7 @@ class LabSentinelNode:
         self.auth_in_progress = False
         self.current_rfid = None
         self.auth_timer = None
+        self.failed_pin_attempts = 0
         self._load_auth(config_path)
 
         client_id = f"LabSentinel_{self.lab_id}_{int(self.boot_ts * 1000)}"
@@ -588,6 +591,10 @@ class LabSentinelNode:
 
             if self.state == "ARMED" and self.check_presence(parsed):
                 self.detect_presence()
+            elif self.state == "OCCUPIED" and all(
+                self.sensors.get(sensor) == 0 for sensor in ("motion_camera", "presence_pir")
+            ):
+                self.clear_presence()
             else:
                 self._publish_sensors()
                 self._render_lcd()
@@ -616,9 +623,14 @@ class LabSentinelNode:
                 ok = self._verify_pin(self.current_rfid, pin)
                 self._send(f"labs/{self.lab_id}/hardware/pin", {"timestamp": time.time(), "success": ok}, critical=True)
                 if ok:
+                    self.failed_pin_attempts = 0
                     self.auth_success()
                 else:
-                    self.auth_failed()
+                    self.failed_pin_attempts += 1
+                    if self.failed_pin_attempts >= self.MAX_FAILED_PIN_ATTEMPTS:
+                        self.trigger_lockdown()
+                    else:
+                        self.auth_failed()
             finally:
                 self.auth_in_progress = False
                 self.current_rfid = None
