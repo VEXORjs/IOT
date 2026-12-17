@@ -167,6 +167,7 @@ class LabSentinelNode:
     DEFAULT_ENV_BASELINES = {"temperature": 22.0, "humidity": 45.0}
     # (odchylenie pojedynczego kroku, maksymalne odchylenie od bazy)
     ENV_DRIFT_CONFIG = {"temperature": (0.08, 0.8), "humidity": (0.20, 2.0)}
+    PIR_DETECTION_PROBABILITY = 0.03
 
     def __init__(
         self,
@@ -289,6 +290,14 @@ class LabSentinelNode:
             target, spread = profile[key]
             val = target if spread == 0.0 else max(0.0, random.gauss(target, spread))
             self.sensors[key] = round(val, 2)
+
+    def generate_readings(self) -> dict:
+        """Pobiera klatkę kamery i niezależny, symulowany sygnał czujnika PIR."""
+        with self.lock:
+            readings = dict(self.sensors)
+        readings["motion_camera"] = self.video.read_motion()
+        readings["presence_pir"] = int(random.random() < self.PIR_DETECTION_PROBABILITY)
+        return readings
 
     def _publish_sensors(self):
         payload = {"timestamp": time.time(), **self.sensors}
@@ -522,7 +531,7 @@ class LabSentinelNode:
                 self._send(f"labs/{self.lab_id}/response/{cmd_id}", ack_payload, critical=True)
 
     def start_sensor_loop(self, interval_sec: float = 2.0):
-        """Pasywna pętla z lekkimi wahaniami czujników środowiskowych — bez losowania ruchu i awarii."""
+        """Cyklicznie odczytuje kamerę, symuluje PIR i publikuje czujniki środowiskowe."""
         self.running = True
 
         def _loop():
@@ -530,9 +539,13 @@ class LabSentinelNode:
                 time.sleep(interval_sec)
                 if not self.running:
                     break
+                readings = self.generate_readings()
                 with self.lock:
                     self._apply_passive_drift()
-                    self._publish_sensors()
+                    self.process_sensor_data({
+                        "motion_camera": readings["motion_camera"],
+                        "presence_pir": readings["presence_pir"],
+                    })
 
         threading.Thread(target=_loop, daemon=True).start()
 

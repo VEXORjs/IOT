@@ -4,6 +4,8 @@ import json
 import os
 import time
 import uuid
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from influxdb_client import InfluxDBClient, Point, WritePrecision
@@ -23,10 +25,26 @@ INFLUX_ORG = os.getenv("INFLUXDB_ORG", "labsentinel_org")
 INFLUX_BUCKET = os.getenv("INFLUXDB_BUCKET", "telemetry")
 
 ALLOWED_SENSOR_KEYS = {"temperature", "humidity", "lights", "noise", "motion_camera", "presence_pir"}
+SCENARIO_CATALOG = {
+    "auth_2fa_ok": {"name": "Poprawna autoryzacja 2FA", "group": "auth"},
+    "arm_cycle": {"name": "Uzbrojenie strefy (ARM)", "group": "auth"},
+    "full_e2e": {"name": "Pełny cykl E2E (ALARM → 2FA → ARM)", "group": "auth"},
+    "watch_occupied": {"name": "Obserwacja ARMED → OCCUPIED", "group": "auth"},
+    "unknown_rfid": {"name": "Nieznana karta RFID", "group": "alarm"},
+    "wrong_pin": {"name": "Błędny kod PIN", "group": "alarm"},
+    "duplicate_rfid": {"name": "Duplikat skanu RFID", "group": "alarm"},
+    "pin_timeout": {"name": "Timeout wpisania PIN-u", "group": "alarm"},
+    "lockdown_trigger": {"name": "Blokada krytyczna (LOCKDOWN)", "group": "security"},
+    "lockdown_resilience": {"name": "Odporność stanu LOCKDOWN", "group": "security"},
+    "pin_without_rfid": {"name": "PIN bez karty RFID", "group": "security"},
+    "sla_latency": {"name": "Test opóźnień ACK / SLA", "group": "security"},
+    "remote_reset": {"name": "Komenda zdalna RESET", "group": "security"},
+}
 
 latest_status: dict[str, dict] = {}
 alarm_history: list[dict] = []
 pending_commands: dict[str, asyncio.Future] = {}
+scenario_catalog_labs: set[str] = set()
 main_loop: asyncio.AbstractEventLoop | None = None
 
 influx_client = InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG)
@@ -36,7 +54,7 @@ mqtt_client = mqtt.Client(client_id="LabSentinel_Backend_API")
 mqtt_client.username_pw_set(MQTT_USER, MQTT_PASS)
 
 
-def save_to_influx(measurement: str, lab_id: str, ts: float, fields: dict, tags: dict | None = None):
+def save_to_influx(measurement: str, lab_id: str, ts: float, fields: dict, tags: dict | None = None) -> bool:
     point = Point(measurement).tag("lab_id", lab_id).time(int(ts * 1000), WritePrecision.MS)
     for k, v in (tags or {}).items():
         point.tag(k, str(v))
@@ -48,8 +66,32 @@ def save_to_influx(measurement: str, lab_id: str, ts: float, fields: dict, tags:
     if added:
         try:
             write_api.write(bucket=INFLUX_BUCKET, org=INFLUX_ORG, record=point)
+            return True
         except Exception as e:
             print(f"[INFLUX] Błąd zapisu: {e}")
+    return False
+
+
+def register_scenario_catalog(lab_id: str = "lab_01") -> bool:
+    points = []
+    timestamp = int(time.time() * 1000)
+    for scenario_id, scenario in SCENARIO_CATALOG.items():
+        points.append(
+            Point("scenario_catalog")
+            .tag("lab_id", lab_id)
+            .tag("scenario_id", scenario_id)
+            .tag("scenario_name", scenario["name"])
+            .tag("scenario_group", scenario["group"])
+            .time(timestamp, WritePrecision.MS)
+            .field("available", True)
+        )
+    try:
+        write_api.write(bucket=INFLUX_BUCKET, org=INFLUX_ORG, record=points)
+        scenario_catalog_labs.add(lab_id)
+        return True
+    except Exception as e:
+        print(f"[INFLUX] Nie udało się zarejestrować katalogu scenariuszy: {e}")
+        return False
 
 
 def on_connect(client, userdata, flags, rc):
@@ -104,6 +146,11 @@ def on_message(client, userdata, msg):
 async def lifespan(app: FastAPI):
     global main_loop
     main_loop = asyncio.get_running_loop()
+    for attempt in range(5):
+        if register_scenario_catalog():
+            break
+        if attempt < 4:
+            await asyncio.sleep(2)
     if os.path.exists(MQTT_CA_CERT):
         mqtt_client.tls_set(ca_certs=MQTT_CA_CERT)
     mqtt_client.on_connect = on_connect
@@ -128,6 +175,14 @@ class CommandRequest(BaseModel):
     freeze: bool = True
     freeze_keys: list[str] | None = None
     timeout_sec: float = Field(default=2.0, ge=0.1, le=10.0)
+
+
+class ScenarioRunRequest(BaseModel):
+    lab_id: str = Field(default="lab_01", pattern="^[A-Za-z0-9_-]{1,64}$")
+    scenario_id: str = Field(..., pattern="^[a-z0-9_]{1,64}$")
+    run_id: str = Field(..., pattern="^[A-Za-z0-9_-]{1,96}$")
+    status: Literal["STARTED", "PASS", "FAIL", "INFO", "CANCELLED", "ERROR"]
+    duration_ms: float | None = Field(default=None, ge=0)
 
 
 @app.get("/", include_in_schema=False)
@@ -159,6 +214,34 @@ async def status(lab_id: str = "lab_01"):
 @app.get("/api/alarms")
 async def alarms():
     return {"alarms": list(reversed(alarm_history))}
+
+
+@app.post("/api/scenario-runs")
+async def record_scenario_run(run: ScenarioRunRequest):
+    scenario = SCENARIO_CATALOG.get(run.scenario_id)
+    if not scenario:
+        raise HTTPException(status_code=400, detail="Nieznany identyfikator scenariusza.")
+    if run.lab_id not in scenario_catalog_labs and not register_scenario_catalog(run.lab_id):
+        raise HTTPException(status_code=503, detail="Nie udało się zarejestrować katalogu scenariuszy w InfluxDB.")
+
+    fields = {"status": run.status}
+    if run.duration_ms is not None:
+        fields["duration_ms"] = run.duration_ms
+    saved = save_to_influx(
+        "scenario_runs",
+        run.lab_id,
+        time.time(),
+        fields,
+        tags={
+            "scenario_id": run.scenario_id,
+            "scenario_name": scenario["name"],
+            "scenario_group": scenario["group"],
+            "run_id": run.run_id,
+        },
+    )
+    if not saved:
+        raise HTTPException(status_code=503, detail="Nie udało się zapisać przebiegu scenariusza w InfluxDB.")
+    return {"status": "recorded", "scenario_id": run.scenario_id}
 
 
 @app.post("/api/command")

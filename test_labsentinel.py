@@ -166,15 +166,16 @@ def test_14_lockdown_overrides_any_state(node):
     assert node.actuators["light_relay"] is False
 
 
-# --- TESTY BUFORA OFFLINE, DOWODU WIDEO SHA-256 I OPÓŹNIENIA ACK ---
+# --- TESTY BUFORA OFFLINE I DOWODU WIDEO SHA-256 ---
 
 def test_15_offline_buffer_capacity_and_sync(node):
     # Wprowadzamy 550 odczytów telemetrii w trybie offline (wymóg min. 500 wpisów)
+    initial_stats = node.buffer.counts()
     for i in range(550):
         node.process_sensor_data({"temperature": 22.0 + (i % 3), "motion_camera": 0, "presence_pir": 0})
 
     stats = node.buffer.counts()
-    assert stats["telemetry"] == 550
+    assert stats["telemetry"] - initial_stats["telemetry"] == 550
     assert stats["events"] >= 1
 
     # Symulacja odzyskania połączenia z brokerem i opróżnienia bufora
@@ -183,18 +184,15 @@ def test_15_offline_buffer_capacity_and_sync(node):
     node.buffer.flush(mock_client)
 
     assert node.buffer.counts() == {"telemetry": 0, "events": 0}
-    assert mock_client.publish.call_count == 550 + stats["events"]
+    assert mock_client.publish.call_count == stats["telemetry"] + stats["events"]
 
 
-def test_16_alarm_saves_video_evidence_with_valid_sha256_and_fast_ack(node, tmp_path):
-    # Zasilamy bufor klatek wideo i mierzymy czas reakcji komendy z cmd_id
+def test_16_alarm_saves_video_evidence_with_valid_sha256(node, tmp_path):
+    # Zasilamy bufor klatek wideo przed wyzwoleniem alarmu
     for _ in range(5):
         node.process_sensor_data(node.generate_readings())
 
-    t0 = time.perf_counter()
     node.handle_control_commands({"action": "ARM", "cmd_id": "cmd-test-01"})
-    latency_ms = (time.perf_counter() - t0) * 1000
-    assert latency_ms <= 400.0
 
     # Wyzwolenie alarmu i weryfikacja pliku dowodowego oraz sumy SHA-256
     node.handle_rfid("INTRUDER_CARD")
@@ -210,6 +208,87 @@ def test_16_alarm_saves_video_evidence_with_valid_sha256_and_fast_ack(node, tmp_
     cur = node.buffer.db.execute("SELECT payload FROM events WHERE topic LIKE '%/events/alarm'").fetchone()
     alarm_payload = json.loads(cur[0])
     assert alarm_payload["evidence"]["sha256"] == actual_sha256
+
+
+def test_generate_readings_samples_camera_and_independent_pir(node, monkeypatch):
+    monkeypatch.setattr(node.video, "read_motion", lambda: 1)
+    monkeypatch.setattr("labsentinel_node.random.random", lambda: 0.0)
+
+    readings = node.generate_readings()
+
+    assert readings["motion_camera"] == 1
+    assert readings["presence_pir"] == 1
+    assert "temperature" in readings
+
+
+def test_production_sensor_loop_uses_camera_and_pir_for_presence(node, monkeypatch):
+    node.handle_control_commands({"action": "ARM"})
+    monkeypatch.setattr(node.video, "read_motion", lambda: 1)
+    monkeypatch.setattr("labsentinel_node.random.random", lambda: 0.0)
+    node.start_sensor_loop(interval_sec=0.01)
+
+    deadline = time.monotonic() + 1.0
+    try:
+        while node.state != "OCCUPIED" and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert node.state == "OCCUPIED"
+    finally:
+        node.running = False
+
+
+def test_api_command_round_trip_returns_edge_ack(node, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import httpx
+    import backend_api
+
+    async def exercise_api_command():
+        loop = asyncio.get_running_loop()
+        previous_loop = backend_api.main_loop
+        previous_pending = dict(backend_api.pending_commands)
+        backend_api.main_loop = loop
+        backend_api.pending_commands.clear()
+        node.is_connected = True
+
+        def publish_from_node(topic, payload, qos=0, retain=False):
+            if "/response/" in topic:
+                message = SimpleNamespace(topic=topic, payload=payload.encode("utf-8"))
+                backend_api.on_message(backend_api.mqtt_client, None, message)
+            return SimpleNamespace(rc=mqtt.MQTT_ERR_SUCCESS)
+
+        def publish_to_node(topic, payload, qos=0, retain=False):
+            assert topic == f"labs/{node.lab_id}/control"
+            node.handle_control_commands(json.loads(payload))
+            return SimpleNamespace(rc=mqtt.MQTT_ERR_SUCCESS)
+
+        monkeypatch.setattr(backend_api.mqtt_client, "is_connected", lambda: True)
+        monkeypatch.setattr(backend_api.mqtt_client, "publish", publish_to_node)
+        monkeypatch.setattr(node.client, "publish", publish_from_node)
+
+        try:
+            transport = httpx.ASGITransport(app=backend_api.app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/api/command",
+                    json={"lab_id": node.lab_id, "action": "ARM", "timeout_sec": 1.0},
+                )
+
+            assert response.status_code == 200
+            result = response.json()
+            assert result["ack"]["status"] == "success"
+            assert result["ack"]["state"] == "ARMED"
+            assert result["ack"]["cmd_id"] == result["cmd_id"]
+            assert result["latency_ms"] <= 400.0
+            assert result["within_400ms_sla"] is True
+        finally:
+            backend_api.pending_commands.clear()
+            backend_api.pending_commands.update(previous_pending)
+            backend_api.main_loop = previous_loop
+            node.is_connected = False
+
+    asyncio.run(exercise_api_command())
+
 
 def test_17_valid_rfid_and_pin_in_disarmed_does_not_crash(node):
     assert node.state == "DISARMED"

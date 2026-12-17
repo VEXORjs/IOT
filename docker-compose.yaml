@@ -40,9 +40,9 @@ services:
       - DOCKER_INFLUXDB_INIT_MODE=setup
       - DOCKER_INFLUXDB_INIT_USERNAME=admin
       - DOCKER_INFLUXDB_INIT_PASSWORD=adminpassword123
-      - DOCKER_INFLUXDB_INIT_ORG=labsentinel_org
-      - DOCKER_INFLUXDB_INIT_BUCKET=telemetry
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=labsentinel-super-secret-token
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG:-labsentinel_org}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET:-telemetry}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN:-labsentinel-super-secret-token}
     volumes:
       - "./influxdb-data:/var/lib/influxdb2"
 
@@ -57,9 +57,9 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
-      - INFLUXDB_ORG=labsentinel_org
-      - INFLUXDB_BUCKET=telemetry
-      - INFLUXDB_TOKEN=labsentinel-super-secret-token
+      - INFLUXDB_ORG=${INFLUXDB_ORG:-labsentinel_org}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:-telemetry}
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:-labsentinel-super-secret-token}
     volumes:
       - "grafana-data:/var/lib/grafana"
       - "./grafana/provisioning:/etc/grafana/provisioning"
@@ -83,9 +83,9 @@ services:
       - MQTT_PASS=api_secret_pass
       - MQTT_CA_CERT=/app/certs/ca.crt
       - INFLUXDB_URL=http://influxdb:8086
-      - INFLUXDB_TOKEN=labsentinel-super-secret-token
-      - INFLUXDB_ORG=labsentinel_org
-      - INFLUXDB_BUCKET=telemetry
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:-labsentinel-super-secret-token}
+      - INFLUXDB_ORG=${INFLUXDB_ORG:-labsentinel_org}
+      - INFLUXDB_BUCKET=${INFLUXDB_BUCKET:-telemetry}
     volumes:
       - "./certs:/app/certs:ro"
       - "./index.html:/app/index.html:ro"

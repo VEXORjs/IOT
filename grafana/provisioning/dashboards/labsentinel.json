@@ -2,9 +2,9 @@
   "title": "LabSentinel - Monitoring",
   "uid": "labsentinel-main",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "5s",
-  "time": { "from": "now-15m", "to": "now" },
+  "time": { "from": "now-30d", "to": "now" },
   "panels": [
     {
       "id": 1,
@@ -15,7 +15,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"temperature\" or r[\"_field\"] == \"humidity\")"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"temperature\" or r[\"_field\"] == \"humidity\")"
         }
       ]
     },
@@ -28,7 +28,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"motion_camera\" or r[\"_field\"] == \"presence_pir\")"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"motion_camera\" or r[\"_field\"] == \"presence_pir\")"
         }
       ]
     },
@@ -46,7 +46,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"lights\")"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"lights\")"
         }
       ]
     },
@@ -64,7 +64,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"noise\")"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"environment\") |> filter(fn: (r) => r[\"_field\"] == \"noise\")"
         }
       ]
     },
@@ -77,7 +77,46 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: \"telemetry\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"security_events\") |> filter(fn: (r) => r[\"_field\"] == \"state\")"
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"security_events\") |> filter(fn: (r) => r[\"_field\"] == \"state\")"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Katalog scenariuszy",
+      "type": "table",
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket) |> range(start: 0) |> filter(fn: (r) => r[\"_measurement\"] == \"scenario_catalog\") |> filter(fn: (r) => r[\"_field\"] == \"available\") |> group(columns: [\"scenario_id\"]) |> sort(columns: [\"_time\"]) |> last() |> group() |> keep(columns: [\"_time\", \"scenario_id\", \"scenario_name\", \"scenario_group\", \"_value\"]) |> rename(columns: {_time: \"Dodano\", scenario_id: \"ID\", scenario_name: \"Scenariusz\", scenario_group: \"Grupa\", _value: \"Dostępny\"}) |> sort(columns: [\"Grupa\", \"Scenariusz\"])"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Ostatnie wyniki scenariuszy",
+      "type": "table",
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket) |> range(start: -30d) |> filter(fn: (r) => r[\"_measurement\"] == \"scenario_runs\") |> filter(fn: (r) => r[\"_field\"] == \"status\") |> group(columns: [\"scenario_id\"]) |> sort(columns: [\"_time\"]) |> last() |> group() |> keep(columns: [\"_time\", \"scenario_id\", \"scenario_name\", \"scenario_group\", \"_value\"]) |> rename(columns: {_time: \"Ostatni wynik\", scenario_id: \"ID\", scenario_name: \"Scenariusz\", scenario_group: \"Grupa\", _value: \"Status\"}) |> sort(columns: [\"Ostatni wynik\"], desc: true)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Historia uruchomień scenariuszy",
+      "type": "table",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 34 },
+      "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"scenario_runs\") |> pivot(rowKey: [\"_time\", \"scenario_id\", \"run_id\"], columnKey: [\"_field\"], valueColumn: \"_value\") |> group() |> map(fn: (r) => ({r with duration_ms: if exists r.duration_ms then string(v: r.duration_ms) else \"\"})) |> keep(columns: [\"_time\", \"scenario_id\", \"scenario_name\", \"scenario_group\", \"run_id\", \"status\", \"duration_ms\"]) |> rename(columns: {_time: \"Czas\", scenario_id: \"ID\", scenario_name: \"Scenariusz\", scenario_group: \"Grupa\", run_id: \"Uruchomienie\", status: \"Status\", duration_ms: \"Czas trwania (ms)\"}) |> sort(columns: [\"Czas\"], desc: true)"
         }
       ]
     }

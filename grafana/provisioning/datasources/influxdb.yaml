@@ -9,8 +9,8 @@ datasources:
     isDefault: true
     jsonData:
       version: Flux
-      organization: labsentinel_org
-      defaultBucket: telemetry
+      organization: $INFLUXDB_ORG
+      defaultBucket: $INFLUXDB_BUCKET
       tlsSkipVerify: true
     secureJsonData:
-      token: labsentinel-super-secret-token
+      token: $INFLUXDB_TOKEN

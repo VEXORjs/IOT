@@ -13,7 +13,7 @@ System składa się z 6 kontenerów zarządzanych przez **Docker Compose**:
 3. **`labsentinel_app`** – autonomiczny węzeł brzegowy (`labsentinel_node.py`) realizujący maszynę stanów, odczyt czujników, detekcję ruchu OpenCV oraz buforowanie offline w bazie SQLite (`buffer.db`).
 4. **`backend_api` (FastAPI)** – warstwa pośrednicząca (`backend_api.py`) subskrybująca tematy MQTT, zapisująca dane do InfluxDB, mierząca czas potwierdzeń `ACK` oraz udostępniająca REST API i interfejs webowy (`index.html`).
 5. **`influxdb`** – baza danych szeregów czasowych przechowująca telemetrię środowiskową (`environment`) oraz historię zdarzeń bezpieczeństwa (`security_events`).
-6. **`grafana`** – platforma wizualizacji z automatycznym provisioningiem źródła danych InfluxDB oraz gotowym dashboardem *LabSentinel - Monitoring*.
+6. **`grafana`** – platforma wizualizacji z automatycznym provisioningiem źródła danych InfluxDB; dashboard *LabSentinel - Monitoring* pokazuje telemetrię, katalog wszystkich 13 scenariuszy, ich najnowsze wyniki i historię uruchomień.
 
 ### Maszyna Stanów i Aktuatory
 
@@ -44,7 +44,8 @@ Węzeł brzegowy pracuje w oparciu o 6-stanową maszynę stanów (`transitions`)
 ├── labsentinel_node.py           # Główna logika węzła brzegowego i maszyny stanów
 ├── people-detection.mp4          # Strumień wideo do detekcji ruchu OpenCV
 ├── requirements.txt              # Zależności Pythona
-├── test_labsentinel.py           # Zestaw 19 testów jednostkowych i integracyjnych (pytest)
+├── test_labsentinel.py           # Testy jednostkowe oraz test przepływu API -> ACK (pytest)
+├── soak_test.py                  # Skrypt testu ACK REST -> MQTT -> węzeł
 └── grafana/
     └── provisioning/
         ├── datasources/
@@ -65,11 +66,14 @@ Węzeł brzegowy pracuje w oparciu o 6-stanową maszynę stanów (`transitions`)
 
 ### Uruchomienie jednym poleceniem
 
-W katalogu głównym projektu wykonaj:
+Skopiuj `.env.example` do `.env`, ustaw własny token InfluxDB i uruchom polecenie z katalogu głównego. Plik `.env` jest ignorowany przez Git, więc nie dodawaj go do repozytorium.
 
 ```bash
+cp .env.example .env
 docker compose up --build -d
 ```
+
+Jeśli używasz już istniejącego katalogu `influxdb-data`, zmienne `INFLUXDB_ORG` i `INFLUXDB_BUCKET` muszą odpowiadać organizacji i bucketowi zapisanym w tej bazie — wartości `DOCKER_INFLUXDB_INIT_*` nie zmieniają zainicjalizowanego wolumenu. Dla odzyskanego środowiska ustaw w `.env` odpowiednio `INFLUXDB_ORG=a` i `INFLUXDB_BUCKET=a`; token utwórz w lokalnym UI InfluxDB i zapisz wyłącznie w `.env`.
 
 ### Dostępne interfejsy i dane logowania
 
@@ -123,15 +127,19 @@ Symulator pozwala m.in. na automatyczne przeprowadzenie maszyny przez stany poś
 
 ## Testy Automatyczne i Weryfikacja Metryk
 
-Projekt zawiera zestaw **19 testów automatycznych** (`test_labsentinel.py`) weryfikujących przejścia maszyny stanów, odporność na awarie czujników (`None`), okno czasowe 10 s dla kodu PIN, pojemność bufora offline SQLite ($\ge 500$ rekordów), spójność skrótów `SHA-256` klipów dowodowych oraz czas odpowiedzi `ACK`:
+Testy (`test_labsentinel.py`) obejmują maszynę stanów, odczyt kamery i PIR w pętli produkcyjnej, awarie czujników (`None`), uwierzytelnianie, bufor offline, dowody wideo oraz przepływ HTTP API → węzeł → ACK. Test ACK w pytest symuluje warstwę MQTT; do weryfikacji z uruchomionym brokerem służy poniższy test soak:
 
 ```bash
 pytest -v
 ```
 
-### Podsumowanie zmierzonych metryk
+### Test dwugodzinny ACK
 
-* **Czas reakcji na komendy zdalne (`ACK`):** End-to-end przez REST API $\rightarrow$ MQTT TLS $\rightarrow$ węzeł brzegowy $\rightarrow$ `ACK` mieści się typowo w przedziale **$15\text{–}65\text{ ms}$** (wymaganie: $\le 400\text{ ms}$). Wartość `latency_ms` oraz flaga `within_400ms_sla` są zwracane w odpowiedzi każdego żądania `POST /api/command`.
-* **Pojemność bufora offline:** Lokalna baza SQLite (`buffer.db`) przechowuje do **1000 najnowszych wpisów telemetrii** (wymaganie: min. 500) oraz **100% zdarzeń krytycznych** (alarmy, zmiany stanów, próby autoryzacji), opróżniając kolejkę natychmiast po wznowieniu sesji MQTT.
-* **Stabilność cyklu telemetrii:** Węzeł publikuje ramki środowiskowe w stałym interwale $2.0\text{ s}$ (z zachowaniem ciągłości zapisu lokalnego niezależnie od stanu sieci).
-* **Czas wdrożenia na czystym środowisku:** Pełne uruchomienie komendą `docker compose up --build -d` zajmuje **\~3 minuty** (wymaganie: $\le 20\text{ min}$).
+Po uruchomieniu stosu Docker wykonaj krótki smoke test, a następnie dwugodzinny przebieg. Komenda `RESET_SENSORS` nie zmienia stanu uzbrojenia; każde żądanie mierzy pełny przepływ REST API → MQTT → węzeł → ACK:
+
+```bash
+python soak_test.py --duration-seconds 30 --interval-seconds 2
+python soak_test.py --duration-seconds 7200 --interval-seconds 2 --report evidence/ack-soak-2h.json
+```
+
+Raport zawiera liczbę udanych i nieudanych ACK, maksimum oraz p95 opóźnienia i wynik limitu 400 ms. Test kończy się kodem błędu, jeśli wystąpi błąd lub przekroczenie SLA. Nie wpisuj wyników metrycznych ani czasu uruchomienia stosu jako zmierzonych, dopóki przebiegi nie zostaną wykonane na docelowym środowisku.

@@ -516,25 +516,268 @@
       color: #38bdf8;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
+
+    /* Spokojniejszy, operatorski motyw */
+    :root {
+      --bg: #f3f5f2;
+      --card: #ffffff;
+      --card-inner: #f8faf8;
+      --card-border: #dce3dd;
+      --text: #1d2b25;
+      --muted: #68756e;
+      --green: #23745a;
+      --blue: #315d73;
+      --amber: #98651d;
+      --red: #b5443d;
+      --purple: #6d55a3;
+    }
+
+    body {
+      padding: 24px clamp(14px, 3vw, 40px);
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container { max-width: 1440px; gap: 20px; }
+    header {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 20px;
+      padding: 2px 0 18px;
+      border-color: #d5ddd7;
+    }
+    .brand { gap: 12px; }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 6px;
+      background: #244b3e;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+    .brand-copy h1 { font-size: 1.12rem; line-height: 1.2; font-weight: 750; }
+    .brand-copy p { margin-top: 3px; color: var(--muted); font-size: 0.76rem; }
+    .brand-copy code {
+      color: #355a4b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .nav-tabs {
+      justify-self: center;
+      background: #e8ede8;
+      border-color: #d7dfd8;
+      border-radius: 7px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .tab-btn { color: #58665f; border-radius: 5px; padding: 9px 16px; }
+    .tab-btn.active {
+      background: #fff;
+      color: #244b3e;
+      box-shadow: 0 1px 3px rgba(28, 48, 37, 0.12);
+    }
+    .badge-net {
+      justify-self: end;
+      align-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 5px;
+      background: #e8f2ec;
+      color: #27644e;
+      border: 1px solid #cfe0d4;
+      font-size: 0.73rem;
+      letter-spacing: 0.035em;
+      text-transform: uppercase;
+    }
+    .badge-net::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .badge-net.offline { background: #f8e9e7; color: #a53d36; border-color: #ebcfcb; }
+    .card {
+      padding: 22px;
+      border-radius: 8px;
+      box-shadow: 0 1px 2px rgba(26, 42, 33, 0.04);
+    }
+    .card h2 { color: #26372f; font-size: 1rem; }
+    .state-box {
+      text-align: left;
+      background: #f8faf8;
+      border: 1px solid var(--card-border);
+      border-left: 4px solid var(--blue);
+      border-radius: 6px;
+      padding: 15px 17px;
+      animation: none;
+    }
+    .state-box .label { letter-spacing: 0.07em; }
+    .state-box .value { font-size: 1.35rem; letter-spacing: 0.025em; }
+    .state-DISARMED { border-color: var(--card-border); border-left-color: var(--green); }
+    .state-DISARMED .value { color: var(--green); }
+    .state-ARMED, .state-LOCKED_IDLE { border-color: var(--card-border); border-left-color: var(--blue); }
+    .state-ARMED .value, .state-LOCKED_IDLE .value { color: var(--blue); }
+    .state-OCCUPIED, .state-AWAITING_PIN { border-color: var(--card-border); border-left-color: var(--amber); }
+    .state-OCCUPIED .value, .state-AWAITING_PIN .value { color: var(--amber); }
+    .state-NO_DATA, .state-BOOT { border-color: var(--card-border); border-left-color: var(--muted); }
+    .state-ALARM, .state-LOCKDOWN { border-color: var(--card-border); border-left-color: var(--red); }
+    .state-ALARM .value, .state-LOCKDOWN .value { color: var(--red); }
+    .terminal-screen, .log-console {
+      background: #f7f9f7;
+      border-color: #dce3dd;
+      border-radius: 6px;
+    }
+    .terminal-msg, .tech-footnote code { color: #315d73; }
+    .terminal-msg.msg-ok { color: #23745a; }
+    .terminal-msg.msg-warn { color: #98651d; }
+    .terminal-msg.msg-err { color: #b5443d; }
+    .timer-wrap, .log-progress-wrap { background: #e7ece8; border-color: #dce3dd; }
+    .kiosk-input {
+      background: #fff;
+      color: var(--text);
+      border-color: #cfd8d1;
+      border-radius: 5px;
+    }
+    .kiosk-input:focus { border-color: #527967; box-shadow: 0 0 0 3px rgba(54, 112, 82, 0.12); }
+    .keypad button {
+      background: #f8faf8;
+      color: var(--text);
+      border-color: #d7dfd8;
+      border-radius: 6px;
+    }
+    .keypad button:hover { background: #edf2ee; }
+    .keypad button.key-clear { background: #e6ebe7; color: #33463b; }
+    .keypad button.key-clear:hover { background: #dce4de; }
+    button.action-btn, a.action-btn { border-radius: 5px; font-weight: 650; }
+    .btn-primary { background: #2c604c; color: #fff; }
+    .btn-primary:hover { background: #234f3d; opacity: 1 !important; }
+    .btn-success, .keypad button.key-ok { background: #2c765a; color: #fff; }
+    .keypad button.key-ok:hover { background: #235f48; color: #fff; }
+    .btn-danger { background: #a9443d; color: #fff; }
+    .btn-amber { background: #a56d20; color: #fff; }
+    .btn-grafana { background: #d66b2b; color: #fff; }
+    .btn-secondary { background: #edf1ed; color: #33463b; border: 1px solid #d5ded7 !important; }
+    .state-pill {
+      padding: 7px 10px;
+      border-radius: 5px;
+      background: #f7f9f7;
+      border: 1px solid #d5ded7;
+      font-size: 0.78rem;
+      letter-spacing: 0.035em;
+    }
+    .state-pill::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .state-pill.s-DISARMED { border-color: #cfe0d4; color: #23745a; }
+    .state-pill.s-ARMED { border-color: #d2e0e5; color: #315d73; }
+    .state-pill.s-OCCUPIED { border-color: #eadfc8; color: #98651d; }
+    .state-pill.s-ALARM, .state-pill.s-LOCKDOWN { border-color: #ebcfcb; color: #b5443d; }
+    .grafana-note { color: var(--muted); font-size: 0.8rem; }
+    .config-grid { border-color: #e1e6e2; }
+    .scenario-grid { gap: 10px; }
+    .scenarios-stack { gap: 14px; counter-reset: scenario-group; }
+    .scenarios-stack > .card { counter-increment: scenario-group; }
+    .group-title {
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+      margin-bottom: 13px;
+      color: #31453a;
+      font-size: 0.82rem;
+      letter-spacing: 0.045em;
+    }
+    .group-title::before {
+      content: "0" counter(scenario-group);
+      color: #708078;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .scenario-card {
+      background: #fbfcfb;
+      border-color: #e0e6e1;
+      border-radius: 6px;
+      padding: 13px;
+    }
+    .scenario-card:hover { border-color: #bdcbc0; }
+    .scenario-card.running { border-color: #648b75; box-shadow: 0 0 0 2px rgba(54, 112, 82, 0.1); }
+    .scenario-card.cat-alarm { border-left-color: #b5443d; }
+    .scenario-card.cat-auth { border-left-color: #398063; }
+    .scenario-card.cat-sec { border-left-color: #a87930; }
+    .sc-title { color: #26372f; font-size: 0.9rem; font-weight: 700; }
+    .sc-badge { border-radius: 4px; background: #edf1ed; color: #5c6b62; }
+    .sc-badge.pass { background: #e6f1e9; color: #27644e; }
+    .sc-badge.fail { background: #f8e9e7; color: #a53d36; }
+    .sc-badge.run { background: #e8eff2; color: #315d73; }
+    .sc-badge.info { background: #f5efdf; color: #8a5e19; }
+    .sc-steps { color: #58665f; }
+    .sc-desc { color: #4c5b53; }
+    .sc-expect { color: #68756e; }
+    .log-card { top: 20px; }
+    .log-status-bar { color: #58665f; }
+    .log-console { color: #26372f; }
+    .log-info { color: #4c5b53; }
+    .log-cmd { color: #315d73; }
+    .log-ok { color: #23745a; }
+    .log-warn { color: #98651d; }
+    .log-err { color: #b5443d; }
+    .log-sep { border-color: #dce3dd; color: #68756e; }
+    .tech-footnote { background: #f7f9f7; border-color: #dce3dd; border-radius: 6px; }
+    button:focus-visible, a:focus-visible { outline: 3px solid rgba(49, 93, 115, 0.35); outline-offset: 2px; }
+
+    @media (max-width: 900px) {
+      header { grid-template-columns: 1fr auto; }
+      .nav-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+    }
+    @media (max-width: 560px) {
+      body { padding: 14px 12px; }
+      header { gap: 12px; }
+      .brand-mark { width: 36px; height: 36px; }
+      .badge-net { font-size: 0.65rem; padding: 6px 7px; }
+      .tab-btn { padding: 8px 10px; font-size: 0.8rem; }
+      .card { padding: 16px; }
+      .tech-top-bar, .tech-state-summary { align-items: flex-start; }
+      .tech-top-actions { width: 100%; }
+      .tech-top-actions .action-btn { flex: 1; }
+      .log-card { position: static; }
+      .log-console { height: 340px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <h1>🛡️ LabSentinel (<code>lab_01</code>)</h1>
+        <span class="brand-mark" aria-hidden="true">LS</span>
+        <div class="brand-copy">
+          <h1>LabSentinel</h1>
+          <p>Kontrola dostępu <span aria-hidden="true">·</span> <code>lab_01</code></p>
+        </div>
       </div>
 
       <nav class="nav-tabs" aria-label="Wybór widoku">
         <button id="tabTerminalBtn" class="tab-btn active" onclick="switchTab('terminal')">
-          🚪 Terminal Dostępu
+          Terminal dostępu
         </button>
         <button id="tabTechBtn" class="tab-btn" onclick="switchTab('tech')">
-          🛠️ Technik — Scenariusze
+          Scenariusze
         </button>
       </nav>
 
-      <div id="netBadge" class="badge-net">🟢 WĘZEŁ ONLINE</div>
+      <div id="netBadge" class="badge-net">Węzeł online</div>
     </header>
 
     <!-- =================================================================== -->
@@ -543,7 +786,7 @@
     <main id="viewTerminal" class="view-panel active">
       <div class="kiosk-wrapper">
         <section class="card">
-          <h2>🔐 Kontrola Wejścia do Laboratorium</h2>
+          <h2>Kontrola wejścia do laboratorium</h2>
 
           <div id="kioskStateBox" class="state-box state-LOCKED_IDLE" style="margin-bottom: 14px;">
             <div class="label">Status terminala</div>
@@ -568,7 +811,7 @@
                   autocomplete="off"
                 />
                 <button type="button" class="action-btn btn-primary" onclick="scanKioskRfid()">
-                  💳 Przyłóż
+                  Przyłóż
                 </button>
               </div>
             </div>
@@ -586,7 +829,7 @@
                   autocomplete="off"
                 />
                 <button type="button" class="action-btn btn-secondary" onclick="toggleInputVisibility('kioskPinInput')" title="Pokaż / ukryj PIN">
-                  👁️
+                  PIN
                 </button>
               </div>
             </div>
@@ -630,10 +873,10 @@
 
           <div class="tech-top-actions">
             <button id="btnStopScenario" type="button" class="action-btn btn-danger btn-mini" onclick="cancelActiveScenario()" disabled>
-              ⏹️ Przerwij
+              Przerwij
             </button>
             <a id="grafanaLink" class="action-btn btn-grafana" href="http://localhost:3000" target="_blank" rel="noopener">
-              📊 Otwórz Grafanę ↗
+              Otwórz Grafanę ↗
             </a>
           </div>
         </div>
@@ -648,7 +891,7 @@
             <div class="input-row">
               <input id="cfgValidPin" class="kiosk-input pin-input" type="password" value="4321" maxlength="6" oninput="saveTechConfig()" />
               <button type="button" class="action-btn btn-secondary btn-mini" onclick="toggleInputVisibility('cfgValidPin')" title="Pokaż / ukryj PIN">
-                👁️
+                PIN
               </button>
             </div>
           </div>
@@ -663,17 +906,17 @@
       <div class="tech-layout">
         <div class="scenarios-stack">
           <section class="card">
-            <div class="group-title">1. Autoryzacja 2FA i cykl pracy systemu</div>
+            <div class="group-title">Autoryzacja 2FA i cykl pracy</div>
             <div id="groupAuth" class="scenario-grid"></div>
           </section>
 
           <section class="card">
-            <div class="group-title">2. Naruszenia bezpieczeństwa (wyzwalanie ALARM i dowodów wideo)</div>
+            <div class="group-title">Naruszenia bezpieczeństwa i alarmy</div>
             <div id="groupAlarm" class="scenario-grid"></div>
           </section>
 
           <section class="card">
-            <div class="group-title">3. Blokada krytyczna, walidacja, reset i SLA</div>
+            <div class="group-title">Blokada krytyczna i diagnostyka</div>
             <div id="groupSecurity" class="scenario-grid"></div>
 
             <div class="tech-footnote">
@@ -689,7 +932,7 @@
 
         <aside class="card log-card">
           <h2>
-            <span>📜 Dziennik wykonania</span>
+            <span>Dziennik wykonania</span>
             <span style="display:flex; gap:6px;">
               <button type="button" class="action-btn btn-secondary btn-mini" onclick="copyScenarioLog()">Kopiuj</button>
               <button type="button" class="action-btn btn-secondary btn-mini" onclick="clearScenarioLog()">Wyczyść</button>
@@ -1044,10 +1287,10 @@
 
         const netBadge = document.getElementById("netBadge");
         if (data.online) {
-          netBadge.textContent = "🟢 WĘZEŁ ONLINE";
+          netBadge.textContent = "Węzeł online";
           netBadge.className = "badge-net";
         } else {
-          netBadge.textContent = "🔴 WĘZEŁ OFFLINE (Bufor SQLite)";
+          netBadge.textContent = "Węzeł offline · bufor SQLite";
           netBadge.className = "badge-net offline";
         }
 
@@ -1058,7 +1301,7 @@
         return data;
       } catch (err) {
         const netBadge = document.getElementById("netBadge");
-        netBadge.textContent = "🔴 BRAK POŁĄCZENIA Z API";
+        netBadge.textContent = "Brak połączenia z API";
         netBadge.className = "badge-net offline";
         return null;
       }
@@ -1081,6 +1324,25 @@
         data = await res.json();
       } catch (_) {}
       return { ok: res.ok, status: res.status, data };
+    }
+
+    async function reportScenarioRun(sc, runId, status, durationMs = null) {
+      try {
+        const res = await fetch("/api/scenario-runs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lab_id: LAB_ID,
+            scenario_id: sc.id,
+            run_id: runId,
+            status,
+            duration_ms: durationMs
+          })
+        });
+        if (!res.ok) appendLog(`⚠️ Nie udało się zapisać statusu ${status} scenariusza w Grafanie (HTTP ${res.status}).`, "warn");
+      } catch (_) {
+        appendLog(`⚠️ Brak połączenia z API podczas zapisu statusu ${status} scenariusza do Grafany.`, "warn");
+      }
     }
 
     async function techSend(action, extra = {}, label = null) {
@@ -1137,6 +1399,9 @@
       if (scenarioRunning) return;
       scenarioRunning = true;
       cancelRequested = false;
+      const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const startedAt = Date.now();
+      let finalStatus = "ERROR";
 
       // Wyłącz ewentualne odliczanie w zakładce Terminal Dostępu, żeby uniknąć kolizji
       stopCountdown();
@@ -1147,31 +1412,38 @@
       document.getElementById("logActiveName").textContent = `Uruchomiony: ${sc.title}`;
       setLogProgress(0, "");
       appendLog(`▶ SCENARIUSZ: ${sc.title}`, "sep");
+      await reportScenarioRun(sc, runId, "STARTED");
 
       let result = "info";
       try {
         const res = await sc.run();
         result = res || "info";
         if (result === "pass") {
+          finalStatus = "PASS";
           setScenarioBadge(sc.id, "PASS", "pass");
           appendLog(`✅ Wynik: PASS (${sc.title})`, "ok");
         } else if (result === "fail") {
+          finalStatus = "FAIL";
           setScenarioBadge(sc.id, "FAIL", "fail");
           appendLog(`❌ Wynik: FAIL (${sc.title})`, "err");
         } else {
+          finalStatus = "INFO";
           setScenarioBadge(sc.id, "INFO", "info");
           appendLog(`ℹ️ Zakończono ze statusem INFO (${sc.title})`, "warn");
         }
       } catch (err) {
         if (err instanceof ScenarioCancelledError) {
+          finalStatus = "CANCELLED";
           setScenarioBadge(sc.id, "PRZERWANO", "info");
           appendLog("⏹️ Przerwano scenariusz. Jeśli sesja RFID była otwarta, poczekaj 10 s lub uruchom RESET.", "warn");
         } else {
+          finalStatus = "ERROR";
           setScenarioBadge(sc.id, "BŁĄD", "fail");
           appendLog(`❌ Błąd sieci / wykonania: ${err.message || err}`, "err");
         }
       } finally {
         await fetchStatus();
+        await reportScenarioRun(sc, runId, finalStatus, Date.now() - startedAt);
         setLogProgress(0, "");
         document.getElementById("logActiveName").textContent = "Gotowy — wybierz scenariusz do uruchomienia.";
         scenarioRunning = false;

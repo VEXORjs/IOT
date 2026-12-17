@@ -5,6 +5,7 @@ venv/
 *.pyc
 
 # Docker i lokalne wolumeny
+.env
 influxdb-data/
 grafana-data/
 
