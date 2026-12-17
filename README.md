@@ -38,12 +38,12 @@ Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego 
 .
 ├── auth_config.json              # Biała lista kart RFID i zahashowane kody PIN (SHA-256 + sól)
 ├── backend_api.py                # Serwer FastAPI, klient MQTT i zapis do InfluxDB
-├── cli_simulator.py              # Interaktywny symulator konsolowy węzła (CLI)
 ├── docker-compose.yaml           # Orkiestracja całego stosu usług
 ├── Dockerfile                    # Obraz kontenera dla backend_api i labsentinel_app
 ├── index.html                    # Lokalny panel webowy kontroli dostępu i telemetrii
 ├── init_security.py              # Generator certyfikatów TLS i reguł ACL Mosquitto
 ├── labsentinel_node.py           # Główna logika węzła brzegowego i maszyny stanów
+├── test_grafana_scenarios.py     # Pilnowanie spójności API z Backendem
 ├── people-detection.mp4          # Strumień wideo do detekcji ruchu OpenCV
 ├── requirements.txt              # Zależności Pythona
 ├── test_labsentinel.py           # Testy jednostkowe oraz test przepływu API -> ACK (pytest)
@@ -111,19 +111,6 @@ W widoku **Scenariusze** uruchom **Analiza ruchu całego nagrania**, aby przetwo
   ```bash
   docker compose down
   ```
-
----
-
-## Interaktywny Symulator Konsolowy (CLI)
-
-Do ręcznego testowania przejść maszyny stanów, awarii pojedynczych czujników (`None`) oraz trybu offline służy skrypt `cli_simulator.py`:
-
-```bash
-pip install -r requirements.txt
-python cli_simulator.py
-```
-
-Symulator pozwala m.in. na automatyczne przeprowadzenie maszyny przez stany pośrednie, odłączenie sieci (buforowanie zdarzeń w `buffer.db`) oraz ponowne połączenie z brokerem MQTT w celu obserwacji automatycznej synchronizacji kolejki.
 
 ---
 
