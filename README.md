@@ -93,6 +93,8 @@ docker compose up --build -d
 | **Grafana Dashboard** | `http://localhost:3000` | Login: `admin` \| Hasło: `admin` |
 | **InfluxDB UI** | `http://localhost:8086` | Login: `admin` \| Hasło: `adminpassword123` |
 
+Każdy z 14 scenariuszy technicznych przed wykonaniem zmienia i publikuje próbki temperatury, wilgotności, światła oraz hałasu. Po zakończeniu — również po błędzie lub przerwaniu — odtwarzane są poprzednie odczyty; przebieg jest widoczny na panelach telemetrii Grafany.
+
 W widoku **Scenariusze** uruchom **Analiza ruchu całego nagrania**, aby przetworzyć każdą klatkę `people-detection.mp4` i zapisać wynik w InfluxDB. Wykres krokowy z ostatnich 10 minut oraz tabela dokładnych czasów i indeksów klatek znajdują się w dashboardzie Grafany, w panelach **Ruch w nagraniu — oś czasu** i **Dokładne przedziały ruchu**. API udostępnia wynik pod `GET /api/video-motion-analysis`.
 
 ### Przydatne komendy administracyjne
