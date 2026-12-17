@@ -6,6 +6,7 @@ import time
 import uuid
 from typing import Literal
 
+import cv2
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from influxdb_client import InfluxDBClient, Point, WritePrecision
@@ -23,6 +24,10 @@ INFLUX_URL = os.getenv("INFLUXDB_URL", "http://influxdb:8086")
 INFLUX_TOKEN = os.getenv("INFLUXDB_TOKEN", "labsentinel-super-secret-token")
 INFLUX_ORG = os.getenv("INFLUXDB_ORG", "labsentinel_org")
 INFLUX_BUCKET = os.getenv("INFLUXDB_BUCKET", "telemetry")
+VIDEO_ANALYSIS_PATH = os.getenv(
+    "VIDEO_ANALYSIS_PATH",
+    os.path.join(os.path.dirname(__file__), "people-detection.mp4"),
+)
 
 ALLOWED_SENSOR_KEYS = {"temperature", "humidity", "lights", "noise", "motion_camera", "presence_pir"}
 SCENARIO_CATALOG = {
@@ -39,6 +44,7 @@ SCENARIO_CATALOG = {
     "pin_without_rfid": {"name": "PIN bez karty RFID", "group": "security"},
     "sla_latency": {"name": "Test opóźnień ACK / SLA", "group": "security"},
     "remote_reset": {"name": "Komenda zdalna RESET", "group": "security"},
+    "video_motion_analysis": {"name": "Analiza ruchu całego nagrania", "group": "security"},
 }
 
 latest_status: dict[str, dict] = {}
@@ -92,6 +98,146 @@ def register_scenario_catalog(lab_id: str = "lab_01") -> bool:
     except Exception as e:
         print(f"[INFLUX] Nie udało się zarejestrować katalogu scenariuszy: {e}")
         return False
+
+
+def analyze_video_motion(video_path: str) -> dict:
+    if not os.path.isfile(video_path):
+        raise FileNotFoundError("Nie znaleziono pliku people-detection.mp4.")
+
+    capture = cv2.VideoCapture(video_path)
+    if not capture.isOpened():
+        capture.release()
+        raise ValueError("Nie można otworzyć pliku wideo do analizy.")
+
+    fps = float(capture.get(cv2.CAP_PROP_FPS))
+    if not 0 < fps <= 240:
+        capture.release()
+        raise ValueError("Plik wideo nie udostępnia prawidłowej liczby klatek na sekundę.")
+
+    intervals = []
+    previous_frame = None
+    interval_start = None
+    frame_index = 0
+    motion_frames = 0
+
+    try:
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+
+            height, width = frame.shape[:2]
+            scale = 320.0 / max(width, 1)
+            resized = cv2.resize(frame, (320, max(1, int(height * scale))))
+            gray = cv2.GaussianBlur(cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY), (15, 15), 0)
+            detected = False
+            if previous_frame is not None:
+                delta = cv2.absdiff(previous_frame, gray)
+                threshold = cv2.threshold(delta, 20, 255, cv2.THRESH_BINARY)[1]
+                detected = cv2.countNonZero(threshold) > 250
+
+            if detected:
+                motion_frames += 1
+                if interval_start is None:
+                    interval_start = frame_index
+            elif interval_start is not None:
+                end_frame = frame_index - 1
+                intervals.append({
+                    "start_frame": interval_start,
+                    "end_frame": end_frame,
+                    "start_s": interval_start / fps,
+                    "end_s": end_frame / fps,
+                    "frame_count": end_frame - interval_start + 1,
+                })
+                interval_start = None
+
+            previous_frame = gray
+            frame_index += 1
+    finally:
+        capture.release()
+
+    if frame_index == 0:
+        raise ValueError("Plik wideo nie zawiera klatek do analizy.")
+
+    if interval_start is not None:
+        end_frame = frame_index - 1
+        intervals.append({
+            "start_frame": interval_start,
+            "end_frame": end_frame,
+            "start_s": interval_start / fps,
+            "end_s": end_frame / fps,
+            "frame_count": end_frame - interval_start + 1,
+        })
+
+    return {
+        "video": os.path.basename(video_path),
+        "fps": fps,
+        "frame_count": frame_index,
+        "duration_s": frame_index / fps,
+        "motion_frames": motion_frames,
+        "motion_ratio_pct": motion_frames * 100.0 / frame_index,
+        "intervals": intervals,
+    }
+
+
+def store_video_motion_analysis(
+    analysis: dict,
+    lab_id: str = "lab_01",
+    analysis_id: str | None = None,
+    analyzed_at: float | None = None,
+) -> str:
+    analysis_id = analysis_id or str(uuid.uuid4())
+    analyzed_at = time.time() if analyzed_at is None else analyzed_at
+    fps = float(analysis["fps"])
+    frame_count = int(analysis["frame_count"])
+    intervals = analysis["intervals"]
+    transitions = {0: 0}
+
+    for interval in intervals:
+        transitions[int(interval["start_frame"])] = 1
+        end_frame = int(interval["end_frame"])
+        if end_frame + 1 < frame_count:
+            transitions[end_frame + 1] = 0
+
+    last_frame = frame_count - 1
+    if last_frame not in transitions:
+        transitions[last_frame] = int(any(
+            int(interval["start_frame"]) <= last_frame <= int(interval["end_frame"])
+            for interval in intervals
+        ))
+
+    video_start = analyzed_at - float(analysis["duration_s"])
+    points = []
+    for frame_index, motion in sorted(transitions.items()):
+        elapsed_s = frame_index / fps
+        points.append(
+            Point("video_motion")
+            .tag("lab_id", lab_id)
+            .tag("analysis_id", analysis_id)
+            .tag("video", analysis["video"])
+            .time(round((video_start + elapsed_s) * 1000), WritePrecision.MS)
+            .field("motion", motion)
+            .field("frame_index", frame_index)
+            .field("elapsed_s", elapsed_s)
+        )
+
+    for interval_index, interval in enumerate(intervals):
+        points.append(
+            Point("video_motion_intervals")
+            .tag("lab_id", lab_id)
+            .tag("analysis_id", analysis_id)
+            .tag("video", analysis["video"])
+            .tag("interval_index", str(interval_index + 1))
+            .time(int(analyzed_at * 1000), WritePrecision.MS)
+            .field("start_frame", int(interval["start_frame"]))
+            .field("end_frame", int(interval["end_frame"]))
+            .field("start_s", float(interval["start_s"]))
+            .field("end_s", float(interval["end_s"]))
+            .field("frame_count", int(interval["frame_count"]))
+        )
+
+    write_api.write(bucket=INFLUX_BUCKET, org=INFLUX_ORG, record=points)
+    return analysis_id
 
 
 def on_connect(client, userdata, flags, rc):
@@ -214,6 +360,22 @@ async def status(lab_id: str = "lab_01"):
 @app.get("/api/alarms")
 async def alarms():
     return {"alarms": list(reversed(alarm_history))}
+
+
+@app.get("/api/video-motion-analysis")
+async def video_motion_analysis():
+    try:
+        analysis = await asyncio.to_thread(analyze_video_motion, VIDEO_ANALYSIS_PATH)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    try:
+        analysis["analysis_id"] = await asyncio.to_thread(store_video_motion_analysis, analysis)
+    except Exception as e:
+        print(f"[INFLUX] Nie udało się zapisać analizy ruchu wideo: {e}")
+        raise HTTPException(status_code=503, detail="Nie udało się zapisać analizy ruchu w InfluxDB.")
+    return analysis
 
 
 @app.post("/api/scenario-runs")

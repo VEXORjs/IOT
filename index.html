@@ -1102,6 +1102,16 @@
         desc: "Czyści sesję PIN i przywraca stan bazowy węzła (zależny od definicji reset_system).",
         expect: "Powrót do DISARMED / ARMED",
         run: runRemoteReset
+      },
+      {
+        id: "video_motion_analysis",
+        group: "security",
+        cssCat: "cat-sec",
+        title: "Analiza ruchu całego nagrania",
+        stepsText: "Skan klatka po klatce -> oś czasu",
+        desc: "Analizuje cały people-detection.mp4 i zapisuje dokładne przedziały ruchu do dashboardu Grafany.",
+        expect: "Oś czasu i przedziały ruchu w Grafanie",
+        run: runVideoMotionAnalysis
       }
     ];
 
@@ -1545,6 +1555,20 @@
 
       appendLog("W ciągu 40 s nie zarejestrowano detekcji z obu źródeł w oknie 10 s. Spróbuj ponownie — PIR jest losowany (~10% na cykl).", "warn");
       return "info";
+    }
+
+    async function runVideoMotionAnalysis() {
+      if (cancelRequested) throw new ScenarioCancelledError();
+      setLogProgress(5, "Analiza wszystkich klatek nagrania");
+      appendLog("Skanuję cały people-detection.mp4 klatka po klatce.", "info");
+      const response = await fetch("/api/video-motion-analysis");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+
+      setLogProgress(100, "Analiza zakończona");
+      appendLog(`Analiza ${data.frame_count} klatek zakończona; zapisano ${data.intervals.length} przedziałów ruchu w InfluxDB (analiza ${data.analysis_id}).`, "ok");
+      appendLog("Oś czasu i tabela klatek są dostępne w dashboardzie Grafany: http://localhost:3000/d/labsentinel-main/labsentinel-monitoring", "info");
+      return "pass";
     }
 
     async function runUnknownRfid() {

@@ -12,8 +12,8 @@ System składa się z 6 kontenerów zarządzanych przez **Docker Compose**:
 2. **`mqtt` (Eclipse Mosquitto)** – broker MQTT działający wyłącznie na szyfrowanym porcie `8883` (TLS 1.2), z wyłączonym dostępem anonimowym oraz separacją uprawnień ACL dla węzłów brzegowych i API.
 3. **`labsentinel_app`** – autonomiczny węzeł brzegowy (`labsentinel_node.py`) realizujący maszynę stanów, odczyt czujników, detekcję ruchu OpenCV oraz buforowanie offline w bazie SQLite (`buffer.db`).
 4. **`backend_api` (FastAPI)** – warstwa pośrednicząca (`backend_api.py`) subskrybująca tematy MQTT, zapisująca dane do InfluxDB, mierząca czas potwierdzeń `ACK` oraz udostępniająca REST API i interfejs webowy (`index.html`).
-5. **`influxdb`** – baza danych szeregów czasowych przechowująca telemetrię środowiskową (`environment`) oraz historię zdarzeń bezpieczeństwa (`security_events`).
-6. **`grafana`** – platforma wizualizacji z automatycznym provisioningiem źródła danych InfluxDB; dashboard *LabSentinel - Monitoring* pokazuje telemetrię, katalog wszystkich 13 scenariuszy, ich najnowsze wyniki i historię uruchomień.
+5. **`influxdb`** – baza danych szeregów czasowych przechowująca telemetrię środowiskową (`environment`), historię zdarzeń bezpieczeństwa (`security_events`) oraz analizę ruchu wideo (`video_motion`, `video_motion_intervals`).
+6. **`grafana`** – platforma wizualizacji z automatycznym provisioningiem źródła danych InfluxDB; dashboard *LabSentinel - Monitoring* pokazuje telemetrię, katalog wszystkich 14 scenariuszy, ich wyniki i historię uruchomień oraz oś czasu i dokładne przedziały ruchu w nagraniu.
 
 ### Maszyna Stanów i Aktuatory
 
@@ -92,6 +92,8 @@ docker compose up --build -d
 | **Dokumentacja API (Swagger)** | `http://localhost:8000/docs` | Brak (dostęp lokalny) |
 | **Grafana Dashboard** | `http://localhost:3000` | Login: `admin` \| Hasło: `admin` |
 | **InfluxDB UI** | `http://localhost:8086` | Login: `admin` \| Hasło: `adminpassword123` |
+
+W widoku **Scenariusze** uruchom **Analiza ruchu całego nagrania**, aby przetworzyć każdą klatkę `people-detection.mp4` i zapisać wynik w InfluxDB. Wykres krokowy z ostatnich 10 minut oraz tabela dokładnych czasów i indeksów klatek znajdują się w dashboardzie Grafany, w panelach **Ruch w nagraniu — oś czasu** i **Dokładne przedziały ruchu**. API udostępnia wynik pod `GET /api/video-motion-analysis`.
 
 ### Przydatne komendy administracyjne
 
