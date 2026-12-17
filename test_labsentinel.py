@@ -79,15 +79,41 @@ def test_04_presence_requires_both_camera_and_pir(node):
     assert node.actuators["light_relay"] is True
 
 
-def test_05_presence_resilient_to_single_sensor_or_none_fault(node):
+def test_04b_presence_fuses_sensor_detections_within_time_window(node, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("labsentinel_node.time.monotonic", lambda: now[0])
     node.handle_control_commands({"action": "ARM"})
-    # Błąd czujnika PIR (None) lub brak potwierdzenia z drugiego źródła nie zmienia stanu
+
+    node.process_sensor_data({"motion_camera": 1, "presence_pir": 0})
+    now[0] += 2.0
+    node.process_sensor_data({"motion_camera": 0, "presence_pir": 1})
+
+    assert node.state == "OCCUPIED"
+
+
+def test_04c_presence_does_not_fuse_stale_sensor_detections(node, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("labsentinel_node.time.monotonic", lambda: now[0])
+    node.handle_control_commands({"action": "ARM"})
+
+    node.process_sensor_data({"motion_camera": 1, "presence_pir": 0})
+    now[0] += node.PRESENCE_FUSION_WINDOW_SEC + 1.0
+    node.process_sensor_data({"motion_camera": 0, "presence_pir": 1})
+
+    assert node.state == "ARMED"
+
+
+def test_05_presence_handles_sensor_faults_and_fuses_fresh_detections(node):
+    node.handle_control_commands({"action": "ARM"})
+    # Błąd jednego czujnika nie jest potwierdzeniem obecności i unieważnia jego wcześniejszy sygnał.
     node.process_sensor_data({"motion_camera": 1, "presence_pir": None})
     assert node.state == "ARMED"
     node.process_sensor_data({"motion_camera": None, "presence_pir": 1})
     assert node.state == "ARMED"
+
+    # Nowa detekcja kamery może połączyć się ze świeżą detekcją PIR z poprzedniego cyklu.
     node.process_sensor_data({"motion_camera": 1, "presence_pir": 0})
-    assert node.state == "ARMED"
+    assert node.state == "OCCUPIED"
 
 
 # --- TESTY KONTROLI DOSTĘPU (RFID + HASHED PIN + TIMEOUT) ---

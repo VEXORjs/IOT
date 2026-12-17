@@ -167,7 +167,8 @@ class LabSentinelNode:
     DEFAULT_ENV_BASELINES = {"temperature": 22.0, "humidity": 45.0}
     # (odchylenie pojedynczego kroku, maksymalne odchylenie od bazy)
     ENV_DRIFT_CONFIG = {"temperature": (0.08, 0.8), "humidity": (0.20, 2.0)}
-    PIR_DETECTION_PROBABILITY = 0.03
+    PIR_DETECTION_PROBABILITY = 0.10
+    PRESENCE_FUSION_WINDOW_SEC = 10.0
 
     def __init__(
         self,
@@ -198,6 +199,7 @@ class LabSentinelNode:
         self.env_baselines = dict(self.DEFAULT_ENV_BASELINES)
         self.frozen_sensors: set[str] = set()
         self.sensors = self._default_sensors()
+        self._presence_detection_times = {"motion_camera": None, "presence_pir": None}
 
         self.machine = Machine(model=self, states=self.states, initial="BOOT", after_state_change="_on_state_change")
         self.machine.add_transition("system_ready", "BOOT", "DISARMED")
@@ -315,6 +317,7 @@ class LabSentinelNode:
 
     def _on_state_change(self):
         with self.lock:
+            self._presence_detection_times = {"motion_camera": None, "presence_pir": None}
             self._update_actuators()
             self._sync_sensors_to_state()
             self._render_lcd()
@@ -381,7 +384,17 @@ class LabSentinelNode:
             self.handle_control_commands(data)
 
     def check_presence(self, data: dict) -> bool:
-        return data.get("motion_camera") == 1 and data.get("presence_pir") == 1
+        now = time.monotonic()
+        for sensor in self._presence_detection_times:
+            if data.get(sensor) is None and sensor in data:
+                self._presence_detection_times[sensor] = None
+            elif data.get(sensor) == 1:
+                self._presence_detection_times[sensor] = now
+
+        return all(
+            detected_at is not None and now - detected_at <= self.PRESENCE_FUSION_WINDOW_SEC
+            for detected_at in self._presence_detection_times.values()
+        )
 
     def _parse_sensor_patch(self, data: dict) -> dict:
         parsed = {}
@@ -420,7 +433,7 @@ class LabSentinelNode:
                     if key not in ("motion_camera", "presence_pir"):
                         self.frozen_sensors.add(key)
 
-            if self.state == "ARMED" and self.check_presence(self.sensors):
+            if self.state == "ARMED" and self.check_presence(parsed):
                 self.detect_presence()
             else:
                 self._publish_sensors()

@@ -1005,7 +1005,7 @@
         cssCat: "cat-auth",
         title: "Obserwacja ARMED → OCCUPIED",
         stepsText: "[→ ARMED] → nasłuch /api/status (40 s)",
-        desc: "Ustawia ARMED i czeka na realną fuzję czujników (motion_camera=1 oraz presence_pir=1).",
+        desc: "Ustawia ARMED i czeka na detekcje z kamery oraz PIR w oknie 10 s.",
         expect: "Oczekiwany stan: OCCUPIED",
         run: runWatchOccupied
       },
@@ -1524,7 +1524,7 @@
         if (!arm.ok || arm.state !== "ARMED") return "fail";
       }
 
-      appendLog("Nasłuchuję /api/status (maks. 40 s) na fuzję motion_camera=1 i presence_pir=1...", "info");
+      appendLog("Nasłuchuję /api/status (maks. 40 s) na detekcje kamery i PIR w oknie 10 s...", "info");
       const maxMs = 40000;
       const start = Date.now();
       while (Date.now() - start < maxMs) {
@@ -1543,7 +1543,7 @@
         await cancellableSleep(2000);
       }
 
-      appendLog("W ciągu 40 s nie wystąpiła jednoczesna detekcja (camera=1 i pir=1). Spróbuj ponownie — PIR jest losowany (~10% na cykl).", "warn");
+      appendLog("W ciągu 40 s nie zarejestrowano detekcji z obu źródeł w oknie 10 s. Spróbuj ponownie — PIR jest losowany (~10% na cykl).", "warn");
       return "info";
     }
 
