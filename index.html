@@ -503,19 +503,6 @@
       font-weight: 700;
     }
 
-    .tech-footnote {
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 8px;
-    }
-    .tech-footnote code {
-      color: #38bdf8;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
 
     /* Spokojniejszy, operatorski motyw */
     :root {
@@ -633,7 +620,7 @@
       border-color: #dce3dd;
       border-radius: 6px;
     }
-    .terminal-msg, .tech-footnote code { color: #315d73; }
+    .terminal-msg { color: #315d73; }
     .terminal-msg.msg-ok { color: #23745a; }
     .terminal-msg.msg-warn { color: #98651d; }
     .terminal-msg.msg-err { color: #b5443d; }
@@ -732,7 +719,6 @@
     .log-warn { color: #98651d; }
     .log-err { color: #b5443d; }
     .log-sep { border-color: #dce3dd; color: #68756e; }
-    .tech-footnote { background: #f7f9f7; border-color: #dce3dd; border-radius: 6px; }
     button:focus-visible, a:focus-visible { outline: 3px solid rgba(49, 93, 115, 0.35); outline-offset: 2px; }
 
     @media (max-width: 900px) {
@@ -918,15 +904,6 @@
           <section class="card">
             <div class="group-title">Blokada krytyczna i diagnostyka</div>
             <div id="groupSecurity" class="scenario-grid"></div>
-
-            <div class="tech-footnote">
-              <strong>Uwaga:</strong> Losowe awarie czujników (5%) oraz generowanie odczytów
-              <code>motion_camera</code> i <code>presence_pir</code> działają automatycznie w pętli węzła co 2 s
-              — API sterujące nie ma komendy wymuszającej odczyt czujników, dlatego przejście
-              <code>ARMED -> OCCUPIED</code> jest testowane poprzez realne nasłuchiwanie statusu węzła.
-              W scenariuszu <code>RESET</code> wymagany jest zaktualizowany <code>labsentinel_node.py</code>
-              oraz obsługa akcji <code>RESET</code> w <code>backend_api.py</code>.
-            </div>
           </section>
         </div>
 
@@ -1004,8 +981,8 @@
         group: "auth",
         cssCat: "cat-auth",
         title: "Pełny cykl ARMED -> OCCUPIED -> ARMED",
-        stepsText: "ARMED -> kamera=1/PIR=1 -> OCCUPIED -> kamera=0/PIR=0 -> ARMED",
-        desc: "Generuje kontrolowane sygnały obecności, a następnie ich zanik i sprawdza automatyczny powrót maszyny do ARMED.",
+        stepsText: "ARMED -> kamera=1/PIR=1 przez 10 s -> OCCUPIED -> kamera=0/PIR=0 -> ARMED",
+        desc: "Utrzymuje kontrolowane sygnały kamery i PIR przez 10 sekund, a następnie sprawdza automatyczny powrót maszyny do ARMED.",
         expect: "Przejście: ARMED -> OCCUPIED -> ARMED",
         run: runWatchOccupied
       },
@@ -1663,14 +1640,17 @@
 
       appendLog("Generuję sygnał obecności z obu źródeł: motion_camera=1, presence_pir=1.", "info");
       const detected = await techSend("SET_SENSORS", {
-        sensors: { motion_camera: 1, presence_pir: 1 }
+        sensors: { motion_camera: 1, presence_pir: 1 },
+        presence_hold_sec: 12
       }, "Sygnały ruchu: kamera=1, PIR=1");
       if (!detected.ok || detected.state !== "OCCUPIED") {
         appendLog(`Oczekiwano OCCUPIED po detekcji obu czujników, otrzymano ${detected.state ?? "?"}.`, "err");
         return "fail";
       }
 
-      appendLog("Oba czujniki zgłosiły ruch; system przeszedł do OCCUPIED. Zeruję sygnały obu czujników.", "ok");
+      appendLog("Oba czujniki zgłosiły ruch; system przeszedł do OCCUPIED. Utrzymuję oba sygnały przez 10 sekund.", "ok");
+      await sleepWithProgress(10000, "Utrzymanie sygnałów ruchu");
+      appendLog("Minęło 10 sekund ciągłej detekcji. Zeruję sygnały obu czujników.", "info");
       const cleared = await techSend("SET_SENSORS", {
         sensors: { motion_camera: 0, presence_pir: 0 }
       }, "Ustanie ruchu: kamera=0, PIR=0");

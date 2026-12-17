@@ -61,6 +61,8 @@ def test_02_arm_command_from_disarmed(node):
     assert node.state == "ARMED"
     assert node.actuators["light_relay"] is False
     assert node.actuators["barrier"] == "CLOSED"
+    assert node.sensors["lights"] == 0.0
+    assert node.sensors["noise"] == 15.0
 
 
 def test_03_arm_ignored_when_in_alarm(node):
@@ -91,6 +93,47 @@ def test_04a_cleared_presence_returns_occupied_node_to_armed(node):
 
     assert node.state == "ARMED"
     assert node.actuators["light_relay"] is False
+
+
+def test_04aa_presence_override_holds_both_signals_until_timeout(node, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("labsentinel_node.time.monotonic", lambda: now[0])
+    node.handle_control_commands({"action": "ARM"})
+    ack = node.handle_control_commands({
+        "action": "SET_SENSORS",
+        "sensors": {"motion_camera": 1, "presence_pir": 1},
+        "presence_hold_sec": 12,
+        "cmd_id": "presence-hold-test",
+    })
+
+    assert ack["status"] == "success"
+    assert node.state == "OCCUPIED"
+    assert node._apply_presence_hold({"motion_camera": 0, "presence_pir": 0}) == {
+        "motion_camera": 1,
+        "presence_pir": 1,
+    }
+
+    now[0] += 12.1
+    readings = node._apply_presence_hold({"motion_camera": 0, "presence_pir": 0})
+    node.process_sensor_data(readings)
+    assert readings == {"motion_camera": 0, "presence_pir": 0}
+    assert node.state == "ARMED"
+
+
+def test_04ab_presence_override_rejects_invalid_duration(node):
+    node.handle_control_commands({"action": "ARM"})
+    ack = node.handle_control_commands({
+        "action": "SET_SENSORS",
+        "sensors": {"motion_camera": 1, "presence_pir": 1},
+        "presence_hold_sec": 31,
+        "cmd_id": "invalid-presence-hold-test",
+    })
+
+    assert ack["status"] == "error"
+    assert node.state == "ARMED"
+    assert node.sensors["motion_camera"] == 0
+    assert node.sensors["presence_pir"] == 0
+    assert node._presence_hold_until == 0.0
 
 
 def test_04b_presence_fuses_sensor_detections_within_time_window(node, monkeypatch):
@@ -225,6 +268,43 @@ def test_14_lockdown_overrides_any_state(node):
     assert node.actuators["barrier"] == "LOCKED"
     assert node.actuators["siren_strobe"] is True
     assert node.actuators["light_relay"] is False
+
+
+def test_lockdown_siren_is_70_db_for_three_seconds_then_silences(node, monkeypatch):
+    timers = []
+
+    class ControlledTimer:
+        def __init__(self, interval, callback):
+            self.interval = interval
+            self.callback = callback
+            self.daemon = False
+            self.cancelled = False
+            timers.append(self)
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            self.cancelled = True
+
+        def fire(self):
+            self.callback()
+
+    monkeypatch.setattr("labsentinel_node.threading.Timer", ControlledTimer)
+    node.handle_control_commands({"action": "LOCKDOWN"})
+
+    assert node.state == "LOCKDOWN"
+    assert node.sensors["lights"] == 0.0
+    assert node.sensors["noise"] == 70.0
+    assert node.actuators["siren_strobe"] is True
+    assert len(timers) == 1
+    assert timers[0].interval == 3.0
+
+    timers[0].fire()
+
+    assert node.state == "LOCKDOWN"
+    assert node.sensors["noise"] == 22.0
+    assert node.actuators["siren_strobe"] is False
 
 
 # --- TESTY BUFORA OFFLINE I DOWODU WIDEO SHA-256 ---

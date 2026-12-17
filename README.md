@@ -21,14 +21,14 @@ Węzeł brzegowy pracuje w oparciu o 6-stanową maszynę stanów (`transitions`)
 
 Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego outboxa SQLite (`app-data/buffer.db`), niezależnie od dostępności brokera. Po odzyskaniu MQTT kolejka jest wysyłana ponownie z QoS 1; węzeł usuwa wpisy z telemetrią i zdarzeniami dopiero po ACK backendu potwierdzającym zapis do InfluxDB. Brak ACK powoduje ponowienie, a istniejący `buffer.db` jest migrowany bez usuwania zapisanych rekordów. Zdarzenia RFID/PIN zapisują wyłącznie wynik weryfikacji — bez UID karty i jawnego PIN-u.
 
-| Stan | Opis | Światło | Wentylacja | Bariera | Syrena |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **`BOOT`** | Inicjalizacja podsystemów węzła | `OFF` | `OFF` | `CLOSED` | `OFF` |
-| **`DISARMED`** | Laboratorium otwarte (dostęp swobodny) | `ON` | `ON` | `OPEN` | `OFF` |
-| **`ARMED`** | System uzbrojony, aktywny nadzór czujników | `OFF` | `OFF` | `CLOSED` | `OFF` |
-| **`OCCUPIED`** | Wykryto obecność z kamery i PIR; po ustaniu ruchu obu czujników system automatycznie wraca do `ARMED` | `ON` | `ON` | `CLOSED` | `OFF` |
-| **`ALARM`** | Naruszenie strefy lub błąd autoryzacji + zapis MP4 | `ON` | `OFF` | `LOCKED` | `ON` |
-| **`LOCKDOWN`** | Blokada po 3 kolejnych błędnych PIN-ach lub komendzie zdalnej; poprawna karta i PIN przywracają `DISARMED` | `OFF` | `OFF` | `LOCKED` | `ON` |
+| Stan | Opis | Światło (przekaźnik / lx) | Hałas (dB) | Wentylacja | Bariera | Syrena |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **`BOOT`** | Inicjalizacja podsystemów węzła | `OFF / 0` | `25` | `OFF` | `CLOSED` | `OFF` |
+| **`DISARMED`** | Laboratorium otwarte (dostęp swobodny) | `ON / 400` | `45` | `ON` | `OPEN` | `OFF` |
+| **`ARMED`** | System uzbrojony, aktywny nadzór czujników | `OFF / 0` | `15` | `OFF` | `CLOSED` | `OFF` |
+| **`OCCUPIED`** | Wykryto obecność z kamery i PIR; po ustaniu ruchu obu czujników system automatycznie wraca do `ARMED` | `ON / 450` | `55` | `ON` | `CLOSED` | `OFF` |
+| **`ALARM`** | Naruszenie strefy lub błąd autoryzacji + zapis MP4 | `ON / 500` | `92` | `OFF` | `LOCKED` | `ON` |
+| **`LOCKDOWN`** | Blokada po 3 kolejnych błędnych PIN-ach lub komendzie zdalnej; poprawna karta i PIN przywracają `DISARMED` | `OFF / 0` | `70` przez 3 s, potem `22` | `OFF` | `LOCKED` | `ON` przez 3 s, potem `OFF` |
 
 ---
 
@@ -96,7 +96,7 @@ docker compose up --build -d
 | **Grafana Dashboard** | `http://localhost:3000` | Login: `admin` \| Hasło: `admin` |
 | **InfluxDB UI** | `http://localhost:8086` | Login: `admin` \| Hasło: `adminpassword123` |
 
-Każdy z 14 scenariuszy technicznych zapisuje próbki temperatury, wilgotności, światła oraz hałasu. Scenariusz **Pełny cykl ARMED -> OCCUPIED -> ARMED** deterministycznie ustawia oba sygnały ruchu na `1`, a następnie na `0`, sprawdzając przejście do `OCCUPIED` i automatyczny powrót do `ARMED` bez komendy `ARM`. Gdy MQTT działa, próbki zmieniają odczyty węzła przez `/api/command`; gdy broker jest niedostępny, backend wykonuje komendę przez tokenem chronione, wewnętrzne HTTP węzła. Węzeł działa wtedy lokalnie, a telemetria i zdarzenia są zachowywane w SQLite outbox i przekazywane do InfluxDB po odzyskaniu MQTT. Port `8001` nie jest publikowany na hoście; `EDGE_API_TOKEN` należy ustawić w `.env`, aby uwierzytelniać ruch między backendem i węzłem. Po zakończeniu każdego scenariusza rejestrowany jest odczyt przywracający.
+Każdy z 14 scenariuszy technicznych zapisuje próbki temperatury, wilgotności, światła oraz hałasu. Scenariusz **Pełny cykl ARMED -> OCCUPIED -> ARMED** wymusza oba sygnały ruchu na `1` przez 10 sekund, chroniąc je przed cyklicznymi odczytami czujników, a następnie ustawia je na `0` i sprawdza automatyczny powrót do `ARMED` bez komendy `ARM`. Wymuszenie wygasa automatycznie po 12 sekundach, jeśli scenariusz zostanie przerwany. Gdy MQTT działa, próbki zmieniają odczyty węzła przez `/api/command`; gdy broker jest niedostępny, backend wykonuje komendę przez tokenem chronione, wewnętrzne HTTP węzła. Węzeł działa wtedy lokalnie, a telemetria i zdarzenia są zachowywane w SQLite outbox i przekazywane do InfluxDB po odzyskaniu MQTT. Port `8001` nie jest publikowany na hoście; `EDGE_API_TOKEN` należy ustawić w `.env`, aby uwierzytelniać ruch między backendem i węzłem. Po zakończeniu każdego scenariusza rejestrowany jest odczyt przywracający.
 
 W widoku **Scenariusze** uruchom **Analiza ruchu całego nagrania**, aby przetworzyć każdą klatkę `people-detection.mp4` i zapisać wynik w InfluxDB. Wykres krokowy z ostatnich 10 minut oraz tabela dokładnych czasów i indeksów klatek znajdują się w dashboardzie Grafany, w panelach **Ruch w nagraniu — oś czasu** i **Dokładne przedziały ruchu**. API udostępnia wynik pod `GET /api/video-motion-analysis`.
 

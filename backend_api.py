@@ -362,6 +362,7 @@ class CommandRequest(BaseModel):
     sensors: dict[str, float | int | None] | None = None
     freeze: bool = True
     freeze_keys: list[str] | None = None
+    presence_hold_sec: float | None = Field(default=None, gt=0, le=30)
     timeout_sec: float = Field(default=2.0, ge=0.1, le=10.0)
 
 
@@ -567,6 +568,15 @@ async def command(cmd: CommandRequest):
         mqtt_payload["uid"] = cmd.uid
     if cmd.pin is not None:
         mqtt_payload["pin"] = cmd.pin
+    if cmd.presence_hold_sec is not None:
+        if cmd.action != "SET_SENSORS" or not cmd.sensors or any(
+            cmd.sensors.get(sensor) != 1 for sensor in ("motion_camera", "presence_pir")
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Czasowe utrzymanie wymaga komendy SET_SENSORS z motion_camera=1 i presence_pir=1.",
+            )
+        mqtt_payload["presence_hold_sec"] = cmd.presence_hold_sec
     if cmd.action == "SET_SENSORS":
         if not cmd.sensors and not cmd.freeze_keys:
             raise HTTPException(status_code=400, detail="Podaj 'sensors' i/lub 'freeze_keys' dla SET_SENSORS.")

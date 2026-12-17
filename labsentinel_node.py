@@ -295,12 +295,14 @@ class LabSentinelNode:
     STATE_SENSOR_PROFILES = {
         "BOOT": {"lights": (0.0, 0.0), "noise": (25.0, 0.5)},
         "DISARMED": {"lights": (400.0, 3.0), "noise": (45.0, 1.5)},
-        "ARMED": {"lights": (0.0, 0.0), "noise": (28.0, 1.0)},
+        "ARMED": {"lights": (0.0, 0.0), "noise": (15.0, 0.5)},
         "OCCUPIED": {"lights": (450.0, 3.0), "noise": (55.0, 2.5)},
         "ALARM": {"lights": (500.0, 3.0), "noise": (92.0, 2.0)},
         "LOCKDOWN": {"lights": (0.0, 0.0), "noise": (22.0, 0.6)},
     }
     DEFAULT_ENV_BASELINES = {"temperature": 22.0, "humidity": 45.0}
+    LOCKDOWN_SIREN_DURATION_SEC = 3.0
+    LOCKDOWN_SIREN_NOISE_DB = 70.0
     # (odchylenie pojedynczego kroku, maksymalne odchylenie od bazy)
     ENV_DRIFT_CONFIG = {"temperature": (0.08, 0.8), "humidity": (0.20, 2.0)}
     PIR_DETECTION_PROBABILITY = 0.10
@@ -340,6 +342,9 @@ class LabSentinelNode:
         self.frozen_sensors: set[str] = set()
         self.sensors = self._default_sensors()
         self._presence_detection_times = {"motion_camera": None, "presence_pir": None}
+        self._presence_hold_until = 0.0
+        self._lockdown_siren_timer = None
+        self._stopping = False
 
         self.machine = Machine(model=self, states=self.states, initial="BOOT", after_state_change="_on_state_change")
         self.machine.add_transition("system_ready", "BOOT", "DISARMED")
@@ -403,7 +408,7 @@ class LabSentinelNode:
             "ARMED": {"light_relay": False, "ventilation_relay": False, "barrier": "CLOSED", "siren_strobe": False},
             "OCCUPIED": {"light_relay": True, "ventilation_relay": True, "barrier": "CLOSED", "siren_strobe": False},
             "ALARM": {"light_relay": True, "ventilation_relay": False, "barrier": "LOCKED", "siren_strobe": True},
-            "LOCKDOWN": {"light_relay": False, "ventilation_relay": False, "barrier": "LOCKED", "siren_strobe": True},
+            "LOCKDOWN": {"light_relay": False, "ventilation_relay": False, "barrier": "LOCKED", "siren_strobe": False},
         }
         self.actuators = mapping[self.state]
 
@@ -447,6 +452,15 @@ class LabSentinelNode:
         payload = {"timestamp": time.time(), **self.sensors}
         self._send(f"labs/{self.lab_id}/hardware/environment", payload, critical=False)
 
+    def _apply_presence_hold(self, readings: dict) -> dict:
+        with self.lock:
+            if time.monotonic() < self._presence_hold_until:
+                for sensor in ("motion_camera", "presence_pir"):
+                    readings[sensor] = self.sensors[sensor]
+            else:
+                self._presence_hold_until = 0.0
+            return readings
+
     def _render_lcd(self):
         net = "ONLINE" if self.is_connected else "OFFLINE"
         frozen = ",".join(sorted(self.frozen_sensors)) if self.frozen_sensors else "-"
@@ -459,9 +473,17 @@ class LabSentinelNode:
 
     def _on_state_change(self):
         with self.lock:
+            if self._lockdown_siren_timer:
+                self._lockdown_siren_timer.cancel()
+                self._lockdown_siren_timer = None
+            if self.state != "OCCUPIED":
+                self._presence_hold_until = 0.0
             self._presence_detection_times = {"motion_camera": None, "presence_pir": None}
             self._update_actuators()
             self._sync_sensors_to_state()
+            if self.state == "LOCKDOWN":
+                self.actuators["siren_strobe"] = True
+                self.sensors["noise"] = self.LOCKDOWN_SIREN_NOISE_DB
             self._render_lcd()
             self._send(
                 f"labs/{self.lab_id}/events/state",
@@ -470,6 +492,13 @@ class LabSentinelNode:
                 retain=True,
             )
             self._publish_sensors()
+            if self.state == "LOCKDOWN":
+                self._lockdown_siren_timer = threading.Timer(
+                    self.LOCKDOWN_SIREN_DURATION_SEC,
+                    self._finish_lockdown_siren,
+                )
+                self._lockdown_siren_timer.daemon = True
+                self._lockdown_siren_timer.start()
             if self.state == "ALARM":
                 evidence = self.video.save_alarm_clip()
                 self._send(
@@ -477,6 +506,27 @@ class LabSentinelNode:
                     {"timestamp": time.time(), "event": "ALARM_TRIGGERED", "state": self.state, "evidence": evidence},
                     critical=True,
                 )
+
+    def _finish_lockdown_siren(self):
+        with self.lock:
+            self._lockdown_siren_timer = None
+            if self._stopping or self.state != "LOCKDOWN":
+                return
+            self.actuators["siren_strobe"] = False
+            self.sensors["noise"] = self.STATE_SENSOR_PROFILES["LOCKDOWN"]["noise"][0]
+            self._send(
+                f"labs/{self.lab_id}/events/state",
+                {
+                    "timestamp": time.time(),
+                    "state": self.state,
+                    "actuators": self.actuators,
+                    "event": "LOCKDOWN_SIREN_ENDED",
+                },
+                critical=True,
+                retain=True,
+            )
+            self._publish_sensors()
+            self._render_lcd()
 
     def _send(self, topic: str, payload_dict: dict, critical: bool = False, retain: bool = False):
         self.buffer.enqueue(topic, payload_dict, critical=critical, retain=retain)
@@ -659,6 +709,7 @@ class LabSentinelNode:
                 self.trigger_lockdown()
             elif action == "RESET":
                 self._clear_auth_session()
+                self._presence_hold_until = 0.0
                 self.frozen_sensors.clear()
                 self.env_baselines = dict(self.DEFAULT_ENV_BASELINES)
                 self.sensors = self._default_sensors()
@@ -676,16 +727,36 @@ class LabSentinelNode:
                     status = "error"
                     error_msg = "Podaj słownik 'sensors' i/lub listę 'freeze_keys'."
                 else:
-                    try:
-                        self.process_sensor_data(
-                            patch,
-                            freeze=bool(data.get("freeze", True)),
-                            freeze_keys=freeze_keys,
-                        )
-                    except (TypeError, ValueError) as e:
-                        status = "error"
-                        error_msg = f"Nieprawidłowa wartość czujnika: {e}"
+                    presence_hold_sec = data.get("presence_hold_sec")
+                    if presence_hold_sec is not None:
+                        try:
+                            if isinstance(presence_hold_sec, bool):
+                                raise ValueError("Czas utrzymania musi być liczbą sekund.")
+                            presence_hold_sec = float(presence_hold_sec)
+                            if not 0 < presence_hold_sec <= 30 or any(
+                                patch.get(sensor) != 1 for sensor in ("motion_camera", "presence_pir")
+                            ):
+                                raise ValueError("Czas utrzymania wymaga obu sygnałów ruchu i musi wynosić maksymalnie 30 s.")
+                        except (TypeError, ValueError) as e:
+                            status = "error"
+                            error_msg = f"Nieprawidłowy czas utrzymania obecności: {e}"
+
+                    if status == "success":
+                        try:
+                            self.process_sensor_data(
+                                patch,
+                                freeze=bool(data.get("freeze", True)),
+                                freeze_keys=freeze_keys,
+                            )
+                            if presence_hold_sec is not None:
+                                self._presence_hold_until = time.monotonic() + presence_hold_sec
+                            elif {"motion_camera", "presence_pir"}.intersection(patch):
+                                self._presence_hold_until = 0.0
+                        except (TypeError, ValueError) as e:
+                            status = "error"
+                            error_msg = f"Nieprawidłowa wartość czujnika: {e}"
             elif action == "RESET_SENSORS":
+                self._presence_hold_until = 0.0
                 self.frozen_sensors.clear()
                 self.env_baselines = dict(self.DEFAULT_ENV_BASELINES)
                 self.sensors["motion_camera"] = 0
@@ -722,6 +793,7 @@ class LabSentinelNode:
                     break
                 readings = self.generate_readings()
                 with self.lock:
+                    readings = self._apply_presence_hold(readings)
                     self._apply_passive_drift()
                     self.process_sensor_data({
                         "motion_camera": readings["motion_camera"],
@@ -733,6 +805,10 @@ class LabSentinelNode:
     def stop(self):
         with self.lock:
             self.running = False
+            self._stopping = True
+            if self._lockdown_siren_timer:
+                self._lockdown_siren_timer.cancel()
+                self._lockdown_siren_timer = None
             self._clear_auth_session()
         if self.edge_server:
             self.edge_server.shutdown()
