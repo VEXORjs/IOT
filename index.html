@@ -948,7 +948,7 @@
           </div>
 
           <div id="logConsole" class="log-console">
-            <div class="log-line log-info">Wybierz scenariusz po lewej stronie. Wszystkie akcje są wysyłane do prawdziwego endpointu /api/command węzła lab_01.</div>
+            <div class="log-line log-info">Wybierz scenariusz po lewej stronie. Komendy sterujące trafiają do endpointu /api/command węzła lab_01, a próbki środowiskowe są zapisywane jako telemetria scenariusza.</div>
           </div>
         </aside>
       </div>
@@ -1372,13 +1372,14 @@
       const lat = data.latency_ms ?? null;
       const slaOk = data.within_400ms_sla;
       const slaText = slaOk === true ? "SLA OK" : (slaOk === false ? "SLA > 400 ms" : "brak SLA");
+      const transportText = data.transport === "edge_http" ? "ACK lokalny (MQTT offline)" : "ACK MQTT";
       if (st) {
         currentSystemState = st;
         renderKioskStatus(st);
         renderTechStatePill(st);
       }
-      appendLog(`ACK: state=${st ?? "?"} | ${lat ?? "?"} ms | ${slaText}`, "info");
-      return { ok: true, status, state: st, latency: lat, slaOk, data };
+      appendLog(`${transportText}: state=${st ?? "?"} | ${lat ?? "?"} ms | ${slaText}`, "info");
+      return { ok: true, status, state: st, latency: lat, slaOk, transport: data.transport, data };
     }
 
     async function logLatestAlarmEvidence() {
@@ -1410,6 +1411,25 @@
       return candidates.find(value => current === null || Math.abs(value - current) >= minDifference) ?? candidates[0];
     }
 
+    async function postScenarioEnvironmentSample(scenarioId, sampleType, sensors) {
+      const response = await fetch("/api/scenario-environment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lab_id: LAB_ID,
+          scenario_id: scenarioId,
+          sample_type: sampleType,
+          sensors
+        })
+      });
+      let data = {};
+      try {
+        data = await response.json();
+      } catch (_) {}
+      if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+      return data;
+    }
+
     async function applyScenarioEnvironmentReadings(sc) {
       const status = await fetchStatus();
       const current = status?.sensors || {};
@@ -1435,36 +1455,71 @@
           return [key, chooseChangedSensorValue(previous[key], rotated, minDifferences[key])];
         })
       );
-      let result;
+      let source = "node";
       try {
-        result = await techSend("SET_SENSORS", { sensors: readings, freeze: true }, "Próbki środowiskowe T/H/LUX/dB");
+        appendLog("POST /api/command (Próbki środowiskowe T/H/LUX/dB)", "cmd");
+        const command = await sendCommandApi("SET_SENSORS", { sensors: readings, freeze: true });
+        if (command.ok) {
+          const state = command.data.ack?.state ?? "?";
+          const bufferedOffline = command.data.transport === "edge_http";
+          if (bufferedOffline) appendLog("Broker MQTT niedostępny; komenda wykonana lokalnie, a telemetria czeka w outboxie.", "warn");
+          appendLog(`${bufferedOffline ? "ACK lokalny" : "ACK MQTT"}: state=${state} | ${command.data.latency_ms ?? "?"} ms | próbki ustawione w węźle`, "info");
+          const units = { temperature: "°C", humidity: "%", lights: " lx", noise: " dB" };
+          const changes = Object.keys(readings)
+            .map(key => `${key}: ${previous[key]} -> ${readings[key]}${units[key]}`)
+            .join(" | ");
+          appendLog(
+            bufferedOffline
+              ? `Zmieniono odczyty w węźle; telemetria oczekuje w outboxie: ${changes}.`
+              : `Odczyty środowiskowe zmienione i opublikowane do telemetrii: ${changes}.`,
+            "ok"
+          );
+          return { previous, applied: true, source: "node" };
+        }
+        if (command.status !== 503) {
+          throw new Error(command.data.detail || `HTTP ${command.status}`);
+        }
+        appendLog("Broker MQTT niedostępny; zapisuję próbki scenariusza bezpośrednio do telemetrii InfluxDB.", "warn");
+        await postScenarioEnvironmentSample(sc.id, "test", readings);
+        source = "influx";
       } catch (error) {
-        appendLog(`Nie udało się ustawić testowych odczytów środowiskowych: ${error.message || error}`, "err");
-        return { previous, applied: false, error };
+        appendLog(`Nie udało się zapisać próbek środowiskowych: ${error.message || error}`, "err");
+        return { previous, applied: false, error, source };
       }
-      if (!result.ok) return { previous, applied: false };
 
       const units = { temperature: "°C", humidity: "%", lights: " lx", noise: " dB" };
       const changes = Object.keys(readings)
         .map(key => `${key}: ${previous[key]} -> ${readings[key]}${units[key]}`)
         .join(" | ");
-      appendLog(`Odczyty środowiskowe zmienione i opublikowane do telemetrii: ${changes}.`, "ok");
-      return { previous, applied: true };
+      appendLog(`Zapisano zmiany odczytów środowiskowych w telemetrii: ${changes}.`, "ok");
+      return { previous, applied: true, source };
     }
 
-    async function restoreScenarioEnvironmentReadings(previous) {
+    async function restoreScenarioEnvironmentReadings(sc, previous, source) {
       try {
-        const restored = await sendCommandApi("SET_SENSORS", {
-          sensors: previous,
-          freeze: false
-        });
-        if (!restored.ok) {
-          appendLog(`Nie udało się odtworzyć odczytów środowiskowych (HTTP ${restored.status}).`, "warn");
+        if (source === "node") {
+          const restored = await sendCommandApi("SET_SENSORS", { sensors: previous, freeze: false });
+          if (!restored.ok) {
+            if (restored.status === 503) {
+              await postScenarioEnvironmentSample(sc.id, "restore", previous);
+              appendLog("Broker MQTT niedostępny podczas przywracania; zapisano poprzednie odczyty w telemetrii InfluxDB.", "warn");
+              return;
+            }
+            appendLog(`Nie udało się odtworzyć odczytów środowiskowych (HTTP ${restored.status}).`, "warn");
+            return;
+          }
+          appendLog(
+            restored.data.transport === "edge_http"
+              ? "Przywrócono poprzednie odczyty węzła; telemetria czeka w outboxie."
+              : "Przywrócono poprzednie odczyty środowiskowe w węźle.",
+            "info"
+          );
           return;
         }
-        appendLog("Przywrócono poprzednie odczyty środowiskowe.", "info");
+        await postScenarioEnvironmentSample(sc.id, "restore", previous);
+        appendLog("Zapisano w telemetrii powrót do poprzednich odczytów środowiskowych.", "info");
       } catch (err) {
-        appendLog(`Błąd przywracania odczytów środowiskowych: ${err.message || err}`, "warn");
+        appendLog(`Nie udało się zapisać przywróconych odczytów środowiskowych: ${err.message || err}`, "warn");
       }
     }
 
@@ -1489,9 +1544,11 @@
 
       let result = "info";
       let previousEnvironment = null;
+      let previousEnvironmentSource = null;
       try {
         const environment = await applyScenarioEnvironmentReadings(sc);
         previousEnvironment = environment.previous;
+        previousEnvironmentSource = environment.source;
         if (!environment.applied) throw environment.error || new Error("Nie udało się zmienić odczytów środowiskowych.");
         const res = await sc.run();
         result = res || "info";
@@ -1519,7 +1576,9 @@
           appendLog(`Błąd sieci / wykonania: ${err.message || err}`, "err");
         }
       } finally {
-        if (previousEnvironment) await restoreScenarioEnvironmentReadings(previousEnvironment);
+        if (previousEnvironment) {
+          await restoreScenarioEnvironmentReadings(sc, previousEnvironment, previousEnvironmentSource);
+        }
         await fetchStatus();
         await reportScenarioRun(sc, runId, finalStatus, Date.now() - startedAt);
         setLogProgress(0, "");

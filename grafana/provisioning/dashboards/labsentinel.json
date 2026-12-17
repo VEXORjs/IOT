@@ -2,7 +2,7 @@
   "title": "LabSentinel - Monitoring",
   "uid": "labsentinel-main",
   "schemaVersion": 39,
-  "version": 4,
+  "version": 5,
   "refresh": "5s",
   "time": { "from": "now-30d", "to": "now" },
   "panels": [
@@ -124,7 +124,7 @@
       "id": 9,
       "title": "Ruch w nagraniu — oś czasu",
       "type": "timeseries",
-      "description": "Krokowy przebieg ruchu, którego punkty są rozmieszczone zgodnie z czasem kolejnych klatek. Dokładny czas filmu i indeksy klatek są w tabeli poniżej; wykres domyślnie pokazuje analizy z ostatnich 10 minut.",
+      "description": "Wartość 1 oznacza wykryty ruch, a 0 jego brak. Każda linia to osobna analiza; jej krótki identyfikator pomaga odróżnić przebiegi. Dokładny czas filmu i indeksy klatek są w tabeli poniżej.",
       "gridPos": { "h": 9, "w": 24, "x": 0, "y": 44 },
       "timeFrom": "10m",
       "datasource": { "type": "influxdb", "uid": "influxdb_labsentinel" },
@@ -151,7 +151,7 @@
       "targets": [
         {
           "refId": "A",
-          "query": "from(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"video_motion\") |> filter(fn: (r) => r[\"_field\"] == \"motion\") |> group(columns: [\"analysis_id\"]) |> sort(columns: [\"_time\"])"
+          "query": "import \"strings\"\nfrom(bucket: v.defaultBucket) |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r[\"_measurement\"] == \"video_motion\") |> filter(fn: (r) => r[\"_field\"] == \"motion\") |> map(fn: (r) => ({r with _field: \"Ruch — analiza \" + strings.substring(v: r.analysis_id, start: 0, end: 8)})) |> group(columns: [\"_field\"]) |> sort(columns: [\"_time\"]) |> keep(columns: [\"_time\", \"_value\", \"_field\"])"
         }
       ]
     },

@@ -82,6 +82,8 @@ services:
       - MQTT_USER=backend_api
       - MQTT_PASS=api_secret_pass
       - MQTT_CA_CERT=/app/certs/ca.crt
+      - EDGE_API_URL=http://labsentinel_app:8001
+      - EDGE_API_TOKEN=${EDGE_API_TOKEN:-labsentinel-internal-edge-token}
       - INFLUXDB_URL=http://influxdb:8086
       - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:-labsentinel-super-secret-token}
       - INFLUXDB_ORG=${INFLUXDB_ORG:-labsentinel_org}
@@ -105,6 +107,8 @@ services:
       - MQTT_USER=edge_lab_01
       - MQTT_PASS=edge_secret_pass
       - MQTT_CA_CERT=/app/certs/ca.crt
+      - EDGE_API_PORT=8001
+      - EDGE_API_TOKEN=${EDGE_API_TOKEN:-labsentinel-internal-edge-token}
     volumes:
       - "./app-data:/app/data"
       - "./evidence:/app/evidence"

@@ -217,6 +217,76 @@ class OfflineBuffer:
                 pass
 
 
+class EdgeApiHandler(BaseHTTPRequestHandler):
+    def _authorized(self) -> bool:
+        expected = f"Bearer {os.getenv('EDGE_API_TOKEN', 'labsentinel-internal-edge-token')}"
+        return hmac.compare_digest(self.headers.get("Authorization", ""), expected)
+
+    def _respond(self, status_code: int, payload: dict):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self._authorized():
+            self._respond(401, {"detail": "Brak autoryzacji."})
+            return
+        path = urlparse(self.path).path
+        if path == "/status":
+            node = self.server.node
+            with node.lock:
+                result = {
+                    "lab_id": node.lab_id,
+                    "state": node.state,
+                    "sensors": dict(node.sensors),
+                    "actuators": dict(node.actuators),
+                    "last_seen": time.time(),
+                }
+            self._respond(200, result)
+            return
+        if path == "/buffer":
+            self._respond(200, self.server.node.buffer.counts())
+            return
+        else:
+            self._respond(404, {"detail": "Nieznany endpoint."})
+
+    def do_POST(self):
+        if not self._authorized():
+            self._respond(401, {"detail": "Brak autoryzacji."})
+            return
+        if urlparse(self.path).path != "/command":
+            self._respond(404, {"detail": "Nieznany endpoint."})
+            return
+
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+            if content_length <= 0 or content_length > 65536:
+                self._respond(400, {"detail": "Nieprawidłowy rozmiar żądania."})
+                return
+            data = json.loads(self.rfile.read(content_length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+            self._respond(400, {"detail": "Nieprawidłowe żądanie JSON."})
+            return
+
+        if not isinstance(data, dict) or data.get("action") not in {
+            "ARM", "LOCKDOWN", "RESET", "RFID", "PIN", "SET_SENSORS", "RESET_SENSORS"
+        }:
+            self._respond(400, {"detail": "Nieprawidłowa komenda."})
+            return
+        if data.get("lab_id", self.server.node.lab_id) != self.server.node.lab_id:
+            self._respond(404, {"detail": "Nieznany węzeł."})
+            return
+
+        ack = self.server.node.handle_control_commands(data, respond_via_mqtt=False)
+        self._respond(200, {"ack": ack})
+
+    def log_message(self, _format: str, *_args):
+        return
+
+
 class LabSentinelNode:
     states = ["BOOT", "DISARMED", "ARMED", "OCCUPIED", "ALARM", "LOCKDOWN"]
     SENSOR_KEYS = {"temperature", "humidity", "lights", "noise", "motion_camera", "presence_pir"}
@@ -251,6 +321,9 @@ class LabSentinelNode:
         self.broker_host = broker_host
         self.broker_port = broker_port
         self.auth_timeout_sec = auth_timeout_sec
+        self.edge_api_port = int(os.getenv("EDGE_API_PORT", "8001"))
+        self.edge_server = None
+        self.edge_server_thread = None
         self.boot_ts = time.time()
         self.is_connected = False
         self.running = False
@@ -409,6 +482,14 @@ class LabSentinelNode:
 
     def start_network(self):
         try:
+            self.edge_server = ThreadingHTTPServer(("0.0.0.0", self.edge_api_port), EdgeApiHandler)
+            self.edge_server.node = self
+            self.edge_server_thread = threading.Thread(target=self.edge_server.serve_forever, daemon=True)
+            self.edge_server_thread.start()
+        except OSError as e:
+            print(f"Lokalny interfejs API węzła nie wystartował ({e})")
+
+        try:
             self.client.connect_async(self.broker_host, self.broker_port, 60)
             self.client.loop_start()
         except Exception as e:
@@ -555,7 +636,7 @@ class LabSentinelNode:
         self.auth_in_progress = False
         self.current_rfid = None
 
-    def handle_control_commands(self, data: dict):
+    def handle_control_commands(self, data: dict, respond_via_mqtt: bool = True):
         with self.lock:
             action = data.get("action")
             status = "success"
@@ -613,7 +694,10 @@ class LabSentinelNode:
                 }
                 if error_msg:
                     ack_payload["error"] = error_msg
-                self._send(f"labs/{self.lab_id}/response/{cmd_id}", ack_payload, critical=True)
+                if respond_via_mqtt:
+                    self._send(f"labs/{self.lab_id}/response/{cmd_id}", ack_payload, critical=True)
+                return ack_payload
+            return None
 
     def start_sensor_loop(self, interval_sec: float = 2.0):
         """Cyklicznie odczytuje kamerę, symuluje PIR i publikuje czujniki środowiskowe."""
@@ -638,6 +722,10 @@ class LabSentinelNode:
         with self.lock:
             self.running = False
             self._clear_auth_session()
+        if self.edge_server:
+            self.edge_server.shutdown()
+            self.edge_server.server_close()
+            self.edge_server = None
         self.video.release()
         try:
             self.client.loop_stop()

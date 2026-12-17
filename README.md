@@ -76,6 +76,7 @@ Jeśli używasz już istniejącego katalogu `influxdb-data`, wartości `INFLUXDB
 INFLUXDB_ORG=<istniejąca-nazwa-organizacji>
 INFLUXDB_BUCKET=<istniejąca-nazwa-bucketu>
 INFLUXDB_TOKEN=<lokalny-token-z-prawem-odczytu-i-zapisu>
+EDGE_API_TOKEN=<losowy-token-do-wewnetrznego-api-wezla>
 ```
 
 Jeśli log zawiera `organization name "..." not found`, skonfiguruj `INFLUXDB_ORG` zgodnie z nazwą istniejącej organizacji, a nie z nazwą bucketu. Po zmianie odtwórz API i Grafanę: `docker compose up -d --force-recreate backend_api grafana`. Nie usuwaj `influxdb-data` ani nie używaj `docker compose down -v`, aby zachować dane.
@@ -95,7 +96,7 @@ docker compose up --build -d
 | **Grafana Dashboard** | `http://localhost:3000` | Login: `admin` \| Hasło: `admin` |
 | **InfluxDB UI** | `http://localhost:8086` | Login: `admin` \| Hasło: `adminpassword123` |
 
-Każdy z 14 scenariuszy technicznych przed wykonaniem zmienia i publikuje próbki temperatury, wilgotności, światła oraz hałasu. Po zakończeniu — również po błędzie lub przerwaniu — odtwarzane są poprzednie odczyty; przebieg jest widoczny na panelach telemetrii Grafany.
+Każdy z 14 scenariuszy technicznych zapisuje próbki temperatury, wilgotności, światła oraz hałasu. Gdy MQTT działa, próbki zmieniają odczyty węzła przez `/api/command`; gdy broker jest niedostępny, backend wykonuje komendę przez tokenem chronione, wewnętrzne HTTP węzła. Węzeł działa wtedy lokalnie, a telemetria i zdarzenia są zachowywane w SQLite outbox i przekazywane do InfluxDB po odzyskaniu MQTT. Port `8001` nie jest publikowany na hoście; `EDGE_API_TOKEN` należy ustawić w `.env`, aby uwierzytelniać ruch między backendem i węzłem. Po zakończeniu każdego scenariusza rejestrowany jest odczyt przywracający.
 
 W widoku **Scenariusze** uruchom **Analiza ruchu całego nagrania**, aby przetworzyć każdą klatkę `people-detection.mp4` i zapisać wynik w InfluxDB. Wykres krokowy z ostatnich 10 minut oraz tabela dokładnych czasów i indeksów klatek znajdują się w dashboardzie Grafany, w panelach **Ruch w nagraniu — oś czasu** i **Dokładne przedziały ruchu**. API udostępnia wynik pod `GET /api/video-motion-analysis`.
 

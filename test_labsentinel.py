@@ -420,6 +420,108 @@ def test_api_command_round_trip_returns_edge_ack(node, monkeypatch):
     asyncio.run(exercise_api_command())
 
 
+def test_api_command_falls_back_to_local_edge_when_mqtt_is_offline(node, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import backend_api
+
+    calls = []
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            assert timeout > 0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc_value, traceback):
+            return False
+
+        async def post(self, url, json, headers):
+            calls.append((url, json, headers))
+            return SimpleNamespace(
+                raise_for_status=lambda: None,
+                json=lambda: {
+                    "ack": {
+                        "status": "success",
+                        "state": "ARMED",
+                        "sensors": {"temperature": 22.0},
+                        "cmd_id": json["cmd_id"],
+                    },
+                },
+            )
+
+    monkeypatch.setattr(backend_api.mqtt_client, "is_connected", lambda: False)
+    monkeypatch.setattr(backend_api.httpx, "AsyncClient", FakeAsyncClient)
+
+    result = asyncio.run(
+        backend_api.command(
+            backend_api.CommandRequest(lab_id=node.lab_id, action="ARM"),
+        )
+    )
+
+    assert result["ack"]["state"] == "ARMED"
+    assert result["transport"] == "edge_http"
+    assert calls[0][0].endswith("/command")
+    assert calls[0][1]["action"] == "ARM"
+    assert calls[0][1]["cmd_id"] == result["cmd_id"]
+    assert calls[0][2]["Authorization"].startswith("Bearer ")
+
+
+def test_offline_edge_command_returns_ack_without_queueing_mqtt_response(node, monkeypatch):
+    sent_topics = []
+    monkeypatch.setattr(node, "_send", lambda topic, *args, **kwargs: sent_topics.append(topic))
+
+    ack = node.handle_control_commands(
+        {"action": "ARM", "cmd_id": "offline-command"},
+        respond_via_mqtt=False,
+    )
+
+    assert ack["status"] == "success"
+    assert ack["state"] == "ARMED"
+    assert ack["cmd_id"] == "offline-command"
+    assert not any("/response/" in topic for topic in sent_topics)
+
+
+def test_status_reads_current_edge_state_when_mqtt_is_offline(node, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import backend_api
+
+    class FakeAsyncClient:
+        def __init__(self, timeout):
+            assert timeout == 2.0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc_value, traceback):
+            return False
+
+        async def get(self, url, headers):
+            assert url.endswith("/status")
+            assert headers["Authorization"].startswith("Bearer ")
+            return SimpleNamespace(
+                raise_for_status=lambda: None,
+                json=lambda: {
+                    "lab_id": node.lab_id,
+                    "state": "LOCKDOWN",
+                    "sensors": {},
+                    "actuators": {},
+                },
+            )
+
+    monkeypatch.setattr(backend_api.mqtt_client, "is_connected", lambda: False)
+    monkeypatch.setattr(backend_api.httpx, "AsyncClient", FakeAsyncClient)
+
+    result = asyncio.run(backend_api.status(node.lab_id))
+
+    assert result["state"] == "LOCKDOWN"
+    assert result["online"] is False
+
+
 def test_17_valid_rfid_and_pin_in_disarmed_does_not_crash(node):
     assert node.state == "DISARMED"
     node.handle_rfid("A1:B2:C3:D4:E5")

@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import json
+import math
 import os
 import time
 import uuid
@@ -372,6 +373,13 @@ class ScenarioRunRequest(BaseModel):
     duration_ms: float | None = Field(default=None, ge=0)
 
 
+class ScenarioEnvironmentRequest(BaseModel):
+    lab_id: str = Field(default="lab_01", pattern="^[A-Za-z0-9_-]{1,64}$")
+    scenario_id: str = Field(..., pattern="^[a-z0-9_]{1,64}$")
+    sample_type: Literal["test", "restore"]
+    sensors: dict[str, float]
+
+
 @app.get("/", include_in_schema=False)
 def serve_frontend():
     return FileResponse(
@@ -390,6 +398,20 @@ async def health():
 
 @app.get("/api/status/{lab_id}")
 async def status(lab_id: str = "lab_01"):
+    if not mqtt_client.is_connected():
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                response = await client.get(
+                    f"{EDGE_API_URL}/status",
+                    headers={"Authorization": f"Bearer {EDGE_API_TOKEN}"},
+                )
+            response.raise_for_status()
+            edge_status = response.json()
+            if edge_status.get("lab_id") == lab_id:
+                return {"online": False, **edge_status}
+        except (httpx.HTTPError, ValueError):
+            pass
+
     info = latest_status.get(lab_id)
     if not info:
         return {"lab_id": lab_id, "online": False, "state": "NO_DATA", "sensors": {}, "actuators": {}}
@@ -447,14 +469,89 @@ async def record_scenario_run(run: ScenarioRunRequest):
     return {"status": "recorded", "scenario_id": run.scenario_id}
 
 
+@app.post("/api/scenario-environment")
+async def record_scenario_environment(sample: ScenarioEnvironmentRequest):
+    scenario = SCENARIO_CATALOG.get(sample.scenario_id)
+    if not scenario:
+        raise HTTPException(status_code=400, detail="Nieznany identyfikator scenariusza.")
+
+    expected_keys = {"temperature", "humidity", "lights", "noise"}
+    if set(sample.sensors) != expected_keys:
+        raise HTTPException(status_code=400, detail="Próbka musi zawierać temperaturę, wilgotność, światło i hałas.")
+    if any(not math.isfinite(value) for value in sample.sensors.values()):
+        raise HTTPException(status_code=400, detail="Wartości próbki muszą być skończonymi liczbami.")
+
+    saved = save_to_influx(
+        "environment",
+        sample.lab_id,
+        time.time(),
+        sample.sensors,
+        tags={
+            "scenario_id": sample.scenario_id,
+            "scenario_name": scenario["name"],
+            "sample_type": sample.sample_type,
+        },
+    )
+    if not saved:
+        raise HTTPException(status_code=503, detail="Nie udało się zapisać próbki środowiskowej w InfluxDB.")
+    return {
+        "status": "recorded",
+        "scenario_id": sample.scenario_id,
+        "sample_type": sample.sample_type,
+    }
+
+
 
 EDGE_API_URL = os.getenv("EDGE_API_URL", "http://labsentinel_app:8001")
+EDGE_API_TOKEN = os.getenv("EDGE_API_TOKEN", "labsentinel-internal-edge-token")
+
+
+async def execute_command_on_edge(cmd: CommandRequest, mqtt_payload: dict, cmd_id: str, started_at: float):
+    try:
+        async with httpx.AsyncClient(timeout=cmd.timeout_sec + 1.0) as client:
+            response = await client.post(
+                f"{EDGE_API_URL}/command",
+                json={"lab_id": cmd.lab_id, **mqtt_payload},
+                headers={"Authorization": f"Bearer {EDGE_API_TOKEN}"},
+            )
+        response.raise_for_status()
+        result = response.json()
+        ack = result.get("ack") if isinstance(result, dict) else None
+        if not isinstance(ack, dict) or ack.get("cmd_id") != cmd_id:
+            raise HTTPException(status_code=502, detail="Nieprawidłowe potwierdzenie z lokalnego węzła.")
+        latency_ms = round((time.perf_counter() - started_at) * 1000, 2)
+        return {
+            "cmd_id": cmd_id,
+            "ack": ack,
+            "latency_ms": latency_ms,
+            "within_400ms_sla": latency_ms <= 400.0,
+            "transport": "edge_http",
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as e:
+        detail = "Lokalny węzeł odrzucił komendę."
+        try:
+            detail = e.response.json().get("detail", detail)
+        except (ValueError, AttributeError):
+            pass
+        raise HTTPException(status_code=e.response.status_code, detail=detail)
+    except httpx.HTTPError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Broker MQTT niedostępny, a lokalny węzeł nie odpowiada: {e}",
+        )
+
 
 @app.get("/api/buffer")
 async def get_buffer(limit: int = 20):
     async with httpx.AsyncClient(timeout=2.0) as client:
         try:
-            res = await client.get(f"{EDGE_API_URL}/buffer", params={"limit": limit})
+            res = await client.get(
+                f"{EDGE_API_URL}/buffer",
+                params={"limit": limit},
+                headers={"Authorization": f"Bearer {EDGE_API_TOKEN}"},
+            )
             res.raise_for_status()
             return res.json()
         except httpx.HTTPError as e:
@@ -463,9 +560,6 @@ async def get_buffer(limit: int = 20):
 
 @app.post("/api/command")
 async def command(cmd: CommandRequest):
-    if not mqtt_client.is_connected():
-        raise HTTPException(status_code=503, detail="Broker MQTT niedostępny.")
-
     cmd_id = str(uuid.uuid4())
     mqtt_payload: dict = {"action": cmd.action, "cmd_id": cmd_id}
 
@@ -488,16 +582,32 @@ async def command(cmd: CommandRequest):
             mqtt_payload["freeze_keys"] = cmd.freeze_keys
         mqtt_payload["freeze"] = cmd.freeze
 
+    started_at = time.perf_counter()
+    if not mqtt_client.is_connected():
+        return await execute_command_on_edge(cmd, mqtt_payload, cmd_id, started_at)
+
     fut = asyncio.get_running_loop().create_future()
     pending_commands[cmd_id] = fut
 
-    t0 = time.perf_counter()
-    mqtt_client.publish(f"labs/{cmd.lab_id}/control", json.dumps(mqtt_payload), qos=1)
+    try:
+        publish_info = mqtt_client.publish(f"labs/{cmd.lab_id}/control", json.dumps(mqtt_payload), qos=1)
+    except (RuntimeError, ValueError):
+        pending_commands.pop(cmd_id, None)
+        return await execute_command_on_edge(cmd, mqtt_payload, cmd_id, started_at)
+    if publish_info.rc != mqtt.MQTT_ERR_SUCCESS:
+        pending_commands.pop(cmd_id, None)
+        return await execute_command_on_edge(cmd, mqtt_payload, cmd_id, started_at)
 
     try:
         ack = await asyncio.wait_for(fut, timeout=cmd.timeout_sec)
-        latency_ms = round((time.perf_counter() - t0) * 1000, 2)
-        return {"cmd_id": cmd_id, "ack": ack, "latency_ms": latency_ms, "within_400ms_sla": latency_ms <= 400.0}
+        latency_ms = round((time.perf_counter() - started_at) * 1000, 2)
+        return {
+            "cmd_id": cmd_id,
+            "ack": ack,
+            "latency_ms": latency_ms,
+            "within_400ms_sla": latency_ms <= 400.0,
+            "transport": "mqtt",
+        }
     except asyncio.TimeoutError:
         pending_commands.pop(cmd_id, None)
         raise HTTPException(status_code=504, detail="Brak ACK z węzła (tryb offline).")
