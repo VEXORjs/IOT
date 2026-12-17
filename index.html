@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LabSentinel — Terminal Dostępu i Panel Operatora</title>
+  <title>LabSentinel — Terminal Dostępu i Scenariusze Technika</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -16,6 +16,7 @@
       --blue: #3b82f6;
       --amber: #f59e0b;
       --red: #ef4444;
+      --purple: #8b5cf6;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -25,7 +26,7 @@
       padding: 20px;
       line-height: 1.45;
     }
-    .container { max-width: 1140px; margin: 0 auto; display: grid; gap: 18px; }
+    .container { max-width: 1220px; margin: 0 auto; display: grid; gap: 18px; }
 
     /* Nagłówek i przełącznik zakładek */
     header {
@@ -106,6 +107,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .state-box {
@@ -148,6 +150,36 @@
       0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
       50% { box-shadow: 0 0 18px 4px rgba(239, 68, 68, 0.3); }
     }
+
+    button.action-btn, a.action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 0.86rem;
+      text-decoration: none;
+      transition: opacity 0.15s, transform 0.05s;
+      white-space: nowrap;
+    }
+    button.action-btn:hover, a.action-btn:hover { opacity: 0.92; }
+    button.action-btn:active, a.action-btn:active { transform: scale(0.98); }
+    button.action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .btn-primary { background: var(--blue); color: white; }
+    .btn-success { background: var(--green); color: #022c22; }
+    .btn-danger { background: var(--red); color: white; }
+    .btn-amber { background: var(--amber); color: #1f1300; }
+    .btn-grafana { background: #ea580c; color: #fff; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-mini { padding: 6px 10px; font-size: 0.8rem; }
 
     /* ==================== WIDOK 1: CZYSTY TERMINAL DOSTĘPU ==================== */
     .kiosk-wrapper {
@@ -211,10 +243,10 @@
       background: #020617;
       border: 1px solid #334155;
       border-radius: 8px;
-      padding: 11px 12px;
+      padding: 10px 12px;
       color: var(--text);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.98rem;
+      font-size: 0.94rem;
       transition: border-color 0.15s;
     }
     .kiosk-input:focus {
@@ -223,7 +255,7 @@
     }
     .kiosk-input.pin-input {
       letter-spacing: 3px;
-      font-size: 1.05rem;
+      font-size: 1.02rem;
     }
 
     .keypad {
@@ -266,170 +298,224 @@
       margin-top: 12px;
     }
 
-    /* ==================== WIDOK 2: PANEL OPERATORA / SYMULATOR ==================== */
-    .lcd-banner {
-      background: var(--card);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      padding: 18px;
-      display: grid;
-      grid-template-columns: 1.2fr 1.8fr;
-      gap: 18px;
-      align-items: center;
-    }
-    @media (max-width: 820px) { .lcd-banner { grid-template-columns: 1fr; } }
-
-    .actuators-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-    }
-    @media (max-width: 600px) { .actuators-grid { grid-template-columns: repeat(2, 1fr); } }
-    .actuator {
-      background: var(--card-inner);
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 12px;
-      text-align: center;
-    }
-    .actuator .name { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
-    .actuator .status { font-weight: 700; font-size: 1rem; }
-    .on-active { color: var(--green); }
-    .on-danger { color: var(--red); }
-    .on-off { color: var(--muted); }
-
-    .main-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-    }
-    @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
-
-    button.action-btn {
-      cursor: pointer;
-      border: none;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-weight: 600;
-      font-size: 0.88rem;
-      transition: opacity 0.15s, transform 0.05s;
-      white-space: nowrap;
-    }
-    button.action-btn:hover { opacity: 0.92; }
-    button.action-btn:active { transform: scale(0.98); }
-    .btn-primary { background: var(--blue); color: white; }
-    .btn-success { background: var(--green); color: #022c22; }
-    .btn-danger { background: var(--red); color: white; }
-    .btn-secondary { background: #334155; color: var(--text); }
-
-    .sim-section-label {
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: var(--muted);
-      margin-bottom: 8px;
-      font-weight: 600;
-    }
-    .rfid-row {
+    /* ==================== WIDOK 2: TECHNIK — SCENARIUSZE ==================== */
+    .tech-top-bar {
       display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .tech-state-summary {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .state-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      letter-spacing: 0.6px;
+      background: #0f172a;
+      border: 2px solid var(--muted);
+      color: var(--muted);
+    }
+    .state-pill.s-DISARMED { border-color: var(--green); color: var(--green); }
+    .state-pill.s-ARMED { border-color: var(--blue); color: #60a5fa; }
+    .state-pill.s-OCCUPIED { border-color: var(--amber); color: var(--amber); }
+    .state-pill.s-ALARM, .state-pill.s-LOCKDOWN { border-color: var(--red); color: var(--red); }
+
+    .grafana-note {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .tech-top-actions {
+      display: flex;
+      align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      margin-bottom: 12px;
     }
-    .custom-rfid-row {
+
+    .config-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1.6fr;
+      gap: 12px;
+      padding-top: 14px;
+      margin-top: 14px;
+      border-top: 1px solid var(--card-border);
+    }
+    @media (max-width: 820px) { .config-grid { grid-template-columns: 1fr; } }
+
+    .tech-layout {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 980px) { .tech-layout { grid-template-columns: 1fr; } }
+
+    .scenarios-stack { display: grid; gap: 18px; }
+    .group-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 640px) { .scenario-grid { grid-template-columns: 1fr; } }
+
+    .scenario-card {
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 14px;
       display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: border-color 0.15s ease;
     }
-    .custom-rfid-row input {
-      flex: 1;
+    .scenario-card.running {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35);
+    }
+    .scenario-card.cat-alarm { border-left: 3px solid var(--red); }
+    .scenario-card.cat-auth { border-left: 3px solid var(--green); }
+    .scenario-card.cat-sec { border-left: 3px solid var(--amber); }
+
+    .sc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .sc-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .sc-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: #1e293b;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .sc-badge.pass { background: #064e3b; color: #6ee7b7; }
+    .sc-badge.fail { background: #7f1d1d; color: #fca5a5; }
+    .sc-badge.run  { background: #1e3a8a; color: #93c5fd; }
+    .sc-badge.info { background: #78350f; color: #fcd34d; }
+
+    .sc-steps {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      line-height: 1.4;
+    }
+    .sc-desc {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    .sc-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .sc-expect {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    /* Panel logów wykonania */
+    .log-card {
+      position: sticky;
+      top: 16px;
+    }
+    .log-status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .log-progress-wrap {
+      height: 6px;
+      background: #020617;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      border: 1px solid #1e293b;
+    }
+    .log-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--blue);
+      transition: width 0.1s linear;
+    }
+    .log-console {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      height: 460px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .log-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .log-info { color: #cbd5e1; }
+    .log-cmd  { color: #38bdf8; }
+    .log-ok   { color: #34d399; }
+    .log-warn { color: #fbbf24; }
+    .log-err  { color: #f87171; }
+    .log-sep  {
+      border-top: 1px dashed #334155;
+      margin: 4px 0;
+      padding-top: 4px;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+
+    .tech-footnote {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 12px;
+      padding: 10px 12px;
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 8px;
-      padding: 9px 12px;
-      color: var(--text);
+    }
+    .tech-footnote code {
+      color: #38bdf8;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.88rem;
     }
-    .custom-rfid-row input:focus {
-      outline: none;
-      border-color: var(--blue);
-    }
-
-    .control-bar {
-      border-top: 1px solid var(--card-border);
-      padding-top: 14px;
-      margin-top: 8px;
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    .ack-info {
-      font-size: 0.84rem;
-      color: var(--muted);
-      width: 100%;
-      margin-top: 6px;
-      background: #0f172a;
-      padding: 8px 10px;
-      border-radius: 6px;
-      border: 1px solid #1e293b;
-    }
-
-    /* Czujniki */
-    .sensors-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .sensor-tile {
-      background: var(--card-inner);
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 14px;
-    }
-    .sensor-tile .s-label { font-size: 0.82rem; color: var(--muted); }
-    .sensor-tile .s-val { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
-    .sensor-fault { color: var(--amber); font-size: 0.95rem !important; }
-
-    .motion-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-    .motion-pill {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: var(--card-inner);
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 12px;
-      font-size: 0.9rem;
-    }
-    .dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #475569;
-      flex-shrink: 0;
-    }
-    .dot.active {
-      background: var(--amber);
-      box-shadow: 0 0 10px var(--amber);
-    }
-
-    /* Tabela alarmów */
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td {
-      text-align: left;
-      padding: 10px;
-      border-bottom: 1px solid var(--card-border);
-    }
-    th { color: var(--muted); font-weight: 600; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
-    .btn-mini { padding: 5px 9px; font-size: 0.78rem; }
   </style>
 </head>
 <body>
@@ -443,8 +529,8 @@
         <button id="tabTerminalBtn" class="tab-btn active" onclick="switchTab('terminal')">
           🚪 Terminal Dostępu
         </button>
-        <button id="tabOperatorBtn" class="tab-btn" onclick="switchTab('operator')">
-          🛠️ Panel Operatora / Symulator
+        <button id="tabTechBtn" class="tab-btn" onclick="switchTab('tech')">
+          🛠️ Technik — Scenariusze
         </button>
       </nav>
 
@@ -499,7 +585,7 @@
                   placeholder="••••"
                   autocomplete="off"
                 />
-                <button type="button" class="action-btn btn-secondary" onclick="togglePinVisibility()" title="Pokaż / ukryj PIN">
+                <button type="button" class="action-btn btn-secondary" onclick="toggleInputVisibility('kioskPinInput')" title="Pokaż / ukryj PIN">
                   👁️
                 </button>
               </div>
@@ -529,207 +615,830 @@
     </main>
 
     <!-- =================================================================== -->
-    <!-- WIDOK 2: PANEL OPERATORA / SYMULATOR SPRZĘTOWY                      -->
+    <!-- WIDOK 2: TECHNIK — WYWOŁYWANIE SCENARIUSZY (PODGLĄD W GRAFANIE)      -->
     <!-- =================================================================== -->
-    <section id="viewOperator" class="view-panel">
-      <!-- 1. Baner LCD + Aktuatory -->
-      <div class="lcd-banner">
-        <div id="opStateBox" class="state-box state-DISARMED">
-          <div class="label">Aktualny stan maszyny stanów</div>
-          <div id="opStateValue" class="value">ŁADOWANIE...</div>
-          <div id="opStateDesc" class="desc">Oczekiwanie na dane z API</div>
+    <section id="viewTech" class="view-panel">
+      <!-- Górny pasek stanu + link do Grafany + parametry testowe -->
+      <div class="card">
+        <div class="tech-top-bar">
+          <div class="tech-state-summary">
+            <span id="techStatePill" class="state-pill s-NO_DATA">STAN: ŁADOWANIE...</span>
+            <span class="grafana-note">
+              Telemetria, czujniki, aktuatory i wykresy są obserwowane w Grafanie.
+            </span>
+          </div>
+
+          <div class="tech-top-actions">
+            <button id="btnStopScenario" type="button" class="action-btn btn-danger btn-mini" onclick="cancelActiveScenario()" disabled>
+              ⏹️ Przerwij
+            </button>
+            <a id="grafanaLink" class="action-btn btn-grafana" href="http://localhost:3000" target="_blank" rel="noopener">
+              📊 Otwórz Grafanę ↗
+            </a>
+          </div>
         </div>
-        <div class="actuators-grid">
-          <div class="actuator">
-            <div class="name">💡 Światło</div>
-            <div id="actLight" class="status">—</div>
+
+        <div class="config-grid">
+          <div class="field-group">
+            <label for="cfgValidUid">Uprawniony UID karty (dla scenariuszy 2FA)</label>
+            <input id="cfgValidUid" class="kiosk-input" type="text" value="A1:B2:C3:D4:E5" oninput="saveTechConfig()" />
           </div>
-          <div class="actuator">
-            <div class="name">🌀 Wentylacja</div>
-            <div id="actVent" class="status">—</div>
+          <div class="field-group">
+            <label for="cfgValidPin">Poprawny PIN</label>
+            <div class="input-row">
+              <input id="cfgValidPin" class="kiosk-input pin-input" type="password" value="4321" maxlength="6" oninput="saveTechConfig()" />
+              <button type="button" class="action-btn btn-secondary btn-mini" onclick="toggleInputVisibility('cfgValidPin')" title="Pokaż / ukryj PIN">
+                👁️
+              </button>
+            </div>
           </div>
-          <div class="actuator">
-            <div class="name">🚪 Bariera</div>
-            <div id="actBarrier" class="status">—</div>
-          </div>
-          <div class="actuator">
-            <div class="name">🚨 Syrena</div>
-            <div id="actSiren" class="status">—</div>
+          <div class="field-group">
+            <label for="cfgGrafanaUrl">Adres dashboardu Grafany</label>
+            <input id="cfgGrafanaUrl" class="kiosk-input" type="url" value="http://localhost:3000" oninput="saveTechConfig()" />
           </div>
         </div>
       </div>
 
-      <!-- 2. Symulator RFID / Komendy zdalne + Telemetria -->
-      <div class="main-grid">
-        <section class="card">
-          <h2>🧪 Symulator Czytnika RFID i Sterowanie Zdalne</h2>
+      <!-- Główna siatka: Scenariusze po lewej, dziennik wykonania po prawej -->
+      <div class="tech-layout">
+        <div class="scenarios-stack">
+          <section class="card">
+            <div class="group-title">1. Autoryzacja 2FA i cykl pracy systemu</div>
+            <div id="groupAuth" class="scenario-grid"></div>
+          </section>
 
-          <div class="terminal-screen">
-            <div id="opTermMsg" class="terminal-msg">Gotowy — wybierz kartę do symulacji lub wyślij komendę.</div>
-            <div class="timer-wrap"><div id="opTimerBar" class="timer-bar"></div></div>
+          <section class="card">
+            <div class="group-title">2. Naruszenia bezpieczeństwa (wyzwalanie ALARM i dowodów wideo)</div>
+            <div id="groupAlarm" class="scenario-grid"></div>
+          </section>
+
+          <section class="card">
+            <div class="group-title">3. Blokada krytyczna, walidacja, reset i SLA</div>
+            <div id="groupSecurity" class="scenario-grid"></div>
+
+            <div class="tech-footnote">
+              <strong>Uwaga:</strong> Losowe awarie czujników (5%) oraz generowanie odczytów
+              <code>motion_camera</code> i <code>presence_pir</code> działają automatycznie w pętli węzła co 2 s
+              — API sterujące nie ma komendy wymuszającej odczyt czujników, dlatego przejście
+              <code>ARMED → OCCUPIED</code> jest testowane poprzez realne nasłuchiwanie statusu węzła.
+              W scenariuszu <code>RESET</code> wymagany jest zaktualizowany <code>labsentinel_node.py</code>
+              oraz obsługa akcji <code>RESET</code> w <code>backend_api.py</code>.
+            </div>
+          </section>
+        </div>
+
+        <aside class="card log-card">
+          <h2>
+            <span>📜 Dziennik wykonania</span>
+            <span style="display:flex; gap:6px;">
+              <button type="button" class="action-btn btn-secondary btn-mini" onclick="copyScenarioLog()">Kopiuj</button>
+              <button type="button" class="action-btn btn-secondary btn-mini" onclick="clearScenarioLog()">Wyczyść</button>
+            </span>
+          </h2>
+
+          <div class="log-status-bar">
+            <span id="logActiveName">Gotowy — wybierz scenariusz do uruchomienia.</span>
+            <span id="logWaitLabel"></span>
+          </div>
+          <div class="log-progress-wrap">
+            <div id="logProgressBar" class="log-progress-bar"></div>
           </div>
 
-          <div class="sim-section-label">Szybka symulacja przyłożenia karty RFID</div>
-          <div class="rfid-row">
-            <button type="button" class="action-btn btn-success" onclick="scanRfid('A1:B2:C3:D4:E5')">
-              💳 Karta uprawniona (A1:B2:C3:D4:E5)
-            </button>
-            <button type="button" class="action-btn btn-secondary" onclick="scanRfid('DE:AD:BE:EF:00')">
-              🚫 Karta nieznana (DE:AD:BE:EF:00)
-            </button>
+          <div id="logConsole" class="log-console">
+            <div class="log-line log-info">Wybierz scenariusz po lewej stronie. Wszystkie akcje są wysyłane do prawdziwego endpointu /api/command węzła lab_01.</div>
           </div>
-
-          <div class="custom-rfid-row">
-            <input id="customRfidInput" type="text" placeholder="Własny UID karty, np. 11:22:33:44:55" />
-            <button type="button" class="action-btn btn-secondary" onclick="scanCustomRfid()">Skanuj UID</button>
-          </div>
-
-          <div class="control-bar">
-            <div class="sim-section-label" style="width: 100%; margin-bottom: 2px;">Komendy zdalne (MQTT TLS + ACK)</div>
-            <button type="button" class="action-btn btn-primary" onclick="triggerRemoteCommand('ARM')">
-              🛡️ Uzbrój system (ARM)
-            </button>
-            <button type="button" class="action-btn btn-danger" onclick="triggerRemoteCommand('LOCKDOWN')">
-              🔒 Blokada krytyczna (LOCKDOWN)
-            </button>
-            <div id="ackStatus" class="ack-info">Oczekiwanie na wykonanie komendy...</div>
-          </div>
-        </section>
-
-        <section class="card">
-          <h2>🌡️ Warunki Środowiskowe i Detekcja Obecności</h2>
-          <div class="sensors-grid">
-            <div class="sensor-tile">
-              <div class="s-label">Temperatura</div>
-              <div id="valTemp" class="s-val">—</div>
-            </div>
-            <div class="sensor-tile">
-              <div class="s-label">Wilgotność</div>
-              <div id="valHum" class="s-val">—</div>
-            </div>
-            <div class="sensor-tile">
-              <div class="s-label">Natężenie światła</div>
-              <div id="valLights" class="s-val">—</div>
-            </div>
-            <div class="sensor-tile">
-              <div class="s-label">Poziom hałasu</div>
-              <div id="valNoise" class="s-val">—</div>
-            </div>
-          </div>
-
-          <div class="motion-row">
-            <div class="motion-pill">
-              <div id="dotCam" class="dot"></div>
-              <div>
-                <strong>Kamera (OpenCV)</strong>
-                <div id="txtCam" style="font-size:0.8rem; color:var(--muted)">Brak ruchu</div>
-              </div>
-            </div>
-            <div class="motion-pill">
-              <div id="dotPir" class="dot"></div>
-              <div>
-                <strong>Czujnik PIR</strong>
-                <div id="txtPir" style="font-size:0.8rem; color:var(--muted)">Brak obecności</div>
-              </div>
-            </div>
-          </div>
-        </section>
+        </aside>
       </div>
-
-      <!-- 3. Historia incydentów i dowody MP4 -->
-      <section class="card">
-        <h2>🎥 Zarejestrowane Incydenty Alarmowe i Integralność Wideo (SHA-256)</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Czas zdarzenia</th>
-              <th>Plik dowodowy</th>
-              <th>Skrót kryptograficzny SHA-256</th>
-              <th>Akcja</th>
-            </tr>
-          </thead>
-          <tbody id="alarmsBody">
-            <tr><td colspan="4" style="color:var(--muted)">Brak zarejestrowanych alarmów.</td></tr>
-          </tbody>
-        </table>
-      </section>
     </section>
   </div>
 
   <script>
     const LAB_ID = "lab_01";
+    const UNKNOWN_UID = "DE:AD:BE:EF:00";
+
     let countdownTimer = null;
     let currentSystemState = "NO_DATA";
     let authSessionActive = false;
     let terminalUnlocked = false;
+    let scenarioRunning = false;
+    let cancelRequested = false;
 
-    const STATE_DESCRIPTIONS = {
-      BOOT: "Uruchamianie podsystemów węzła",
-      DISARMED: "Strefa rozbrojona (DISARMED)",
-      ARMED: "System uzbrojony — aktywny nadzór czujników",
-      OCCUPIED: "Wykryto obecność w strefie chronionej",
-      ALARM: "ALARM! Naruszenie strefy lub błąd autoryzacji",
-      LOCKDOWN: "BLOKADA KRYTYCZNA — wszystkie przejścia zaryglowane",
-      NO_DATA: "Oczekiwanie na pierwszą telemetrię z węzła..."
-    };
+    /* ==================== DEFINICJE SCENARIUSZY ==================== */
+    const SCENARIOS = [
+      // Grupa 1: Autoryzacja i cykl pracy
+      {
+        id: "auth_2fa_ok",
+        group: "auth",
+        cssCat: "cat-auth",
+        title: "Poprawna autoryzacja 2FA",
+        stepsText: "RFID(valid) → 0.6 s → PIN(valid)",
+        desc: "Autoryzuje wejście i rozbraja system z dowolnego stanu (ARMED, OCCUPIED, ALARM, LOCKDOWN).",
+        expect: "Oczekiwany stan: DISARMED",
+        run: runAuth2faOk
+      },
+      {
+        id: "arm_cycle",
+        group: "auth",
+        cssCat: "cat-auth",
+        title: "Uzbrojenie strefy (ARM)",
+        stepsText: "[2FA → DISARMED] → ARM",
+        desc: "Jeśli system nie jest w DISARMED, najpierw wykonuje 2FA, a następnie wysyła komendę ARM.",
+        expect: "Oczekiwany stan: ARMED",
+        run: runArmCycle
+      },
+      {
+        id: "full_e2e",
+        group: "auth",
+        cssCat: "cat-auth",
+        title: "Pełny cykl E2E (ALARM → 2FA → ARM)",
+        stepsText: "RFID(obca) → 2 s → 2FA → 1 s → ARM",
+        desc: "Wyzwala alarm i nagranie dowodowe, rozbraja poprawnym 2FA i ponownie uzbraja strefę.",
+        expect: "Przejście: ALARM → DISARMED → ARMED",
+        run: runFullE2e
+      },
+      {
+        id: "watch_occupied",
+        group: "auth",
+        cssCat: "cat-auth",
+        title: "Obserwacja ARMED → OCCUPIED",
+        stepsText: "[→ ARMED] → nasłuch /api/status (40 s)",
+        desc: "Ustawia ARMED i czeka na realną fuzję czujników (motion_camera=1 oraz presence_pir=1).",
+        expect: "Oczekiwany stan: OCCUPIED",
+        run: runWatchOccupied
+      },
 
-    const FALLBACK_ACTUATORS = {
-      BOOT:     { light_relay: false, ventilation_relay: false, barrier: "CLOSED", siren_strobe: false },
-      DISARMED: { light_relay: true,  ventilation_relay: true,  barrier: "OPEN",   siren_strobe: false },
-      ARMED:    { light_relay: false, ventilation_relay: false, barrier: "CLOSED", siren_strobe: false },
-      OCCUPIED: { light_relay: true,  ventilation_relay: true,  barrier: "CLOSED", siren_strobe: false },
-      ALARM:    { light_relay: true,  ventilation_relay: false, barrier: "LOCKED", siren_strobe: true  },
-      LOCKDOWN: { light_relay: false, ventilation_relay: false, barrier: "LOCKED", siren_strobe: true  },
-      NO_DATA:  { light_relay: false, ventilation_relay: false, barrier: "—",      siren_strobe: false }
-    };
+      // Grupa 2: Naruszenia (ALARM)
+      {
+        id: "unknown_rfid",
+        group: "alarm",
+        cssCat: "cat-alarm",
+        title: "Nieznana karta RFID",
+        stepsText: `RFID(${UNKNOWN_UID})`,
+        desc: "Symuluje przyłożenie karty spoza whitelist_rfid i sprawdza wygenerowanie klipu MP4 + SHA-256.",
+        expect: "Oczekiwany stan: ALARM",
+        run: runUnknownRfid
+      },
+      {
+        id: "wrong_pin",
+        group: "alarm",
+        cssCat: "cat-alarm",
+        title: "Błędny kod PIN",
+        stepsText: "RFID(valid) → 0.6 s → PIN(błędny)",
+        desc: "Poprawnie rozpoczyna sesję kartą, po czym celowo podaje błędny PIN.",
+        expect: "Oczekiwany stan: ALARM",
+        run: runWrongPin
+      },
+      {
+        id: "duplicate_rfid",
+        group: "alarm",
+        cssCat: "cat-alarm",
+        title: "Duplikat skanu RFID",
+        stepsText: "RFID(valid) → 0.5 s → RFID(valid)",
+        desc: "Wysyła drugi skan karty w trakcie otwartej sesji PIN (bez blokady przeglądarki).",
+        expect: "Oczekiwany stan: ALARM",
+        run: runDuplicateRfid
+      },
+      {
+        id: "pin_timeout",
+        group: "alarm",
+        cssCat: "cat-alarm",
+        title: "Timeout wpisania PIN-u",
+        stepsText: "RFID(valid) → oczekiwanie 11 s",
+        desc: "Nie podaje PIN-u po skanie karty i weryfikuje reakcję timera auth_timeout() węzła.",
+        expect: "Oczekiwany stan: ALARM",
+        run: runPinTimeout
+      },
+
+      // Grupa 3: Lockdown, walidacja, reset i SLA
+      {
+        id: "lockdown_trigger",
+        group: "security",
+        cssCat: "cat-sec",
+        title: "Blokada krytyczna (LOCKDOWN)",
+        stepsText: "LOCKDOWN",
+        desc: "Wymusza natychmiastową blokadę krytyczną z dowolnego stanu (syrena ON, bariera LOCKED).",
+        expect: "Oczekiwany stan: LOCKDOWN",
+        run: runLockdownTrigger
+      },
+      {
+        id: "lockdown_resilience",
+        group: "security",
+        cssCat: "cat-sec",
+        title: "Odporność stanu LOCKDOWN",
+        stepsText: "LOCKDOWN → ARM → RFID(obca) → błędny PIN",
+        desc: "Weryfikuje, że ARM oraz nieudana autoryzacja nie zrzucają blokady LOCKDOWN do ALARM.",
+        expect: "Utrzymany stan: LOCKDOWN",
+        run: runLockdownResilience
+      },
+      {
+        id: "pin_without_rfid",
+        group: "security",
+        cssCat: "cat-sec",
+        title: "PIN bez karty RFID",
+        stepsText: "PIN(valid) bez wcześniejszego RFID",
+        desc: "Sprawdza, czy węzeł ignoruje kod PIN wysłany bez aktywnej sesji karty.",
+        expect: "Stan bez zmian",
+        run: runPinWithoutRfid
+      },
+      {
+        id: "sla_latency",
+        group: "security",
+        cssCat: "cat-sec",
+        title: "Test opóźnień ACK / SLA",
+        stepsText: "RFID → PIN → ARM → ARM → LOCKDOWN",
+        desc: "Mierzy rzeczywisty czas odpowiedzi ACK (min / śr / max) względem progu SLA ≤ 400 ms.",
+        expect: "Wszystkie ACK ≤ 400 ms",
+        run: runSlaLatency
+      },
+      {
+        id: "remote_reset",
+        group: "security",
+        cssCat: "cat-sec",
+        title: "Komenda zdalna RESET",
+        stepsText: "RESET",
+        desc: "Czyści sesję PIN i przywraca stan bazowy węzła (zależny od definicji reset_system).",
+        expect: "Powrót do DISARMED / ARMED",
+        run: runRemoteReset
+      }
+    ];
+
+    class ScenarioCancelledError extends Error {
+      constructor() { super("Scenariusz przerwany przez użytkownika."); }
+    }
 
     function switchTab(tabName) {
       const isTerminal = tabName === "terminal";
       document.getElementById("viewTerminal").classList.toggle("active", isTerminal);
-      document.getElementById("viewOperator").classList.toggle("active", !isTerminal);
+      document.getElementById("viewTech").classList.toggle("active", !isTerminal);
       document.getElementById("tabTerminalBtn").classList.toggle("active", isTerminal);
-      document.getElementById("tabOperatorBtn").classList.toggle("active", !isTerminal);
+      document.getElementById("tabTechBtn").classList.toggle("active", !isTerminal);
     }
 
+    function toggleInputVisibility(id) {
+      const el = document.getElementById(id);
+      el.type = el.type === "password" ? "text" : "password";
+    }
+
+    function saveTechConfig() {
+      const url = document.getElementById("cfgGrafanaUrl").value.trim() || "http://localhost:3000";
+      document.getElementById("grafanaLink").href = url;
+      try {
+        localStorage.setItem("ls_valid_uid", document.getElementById("cfgValidUid").value.trim());
+        localStorage.setItem("ls_valid_pin", document.getElementById("cfgValidPin").value.trim());
+        localStorage.setItem("ls_grafana_url", url);
+      } catch (_) {}
+    }
+
+    function loadTechConfig() {
+      try {
+        const uid = localStorage.getItem("ls_valid_uid");
+        const pin = localStorage.getItem("ls_valid_pin");
+        const gUrl = localStorage.getItem("ls_grafana_url");
+        if (uid) document.getElementById("cfgValidUid").value = uid;
+        if (pin) document.getElementById("cfgValidPin").value = pin;
+        if (gUrl) {
+          document.getElementById("cfgGrafanaUrl").value = gUrl;
+          document.getElementById("grafanaLink").href = gUrl;
+        }
+      } catch (_) {}
+    }
+
+    function getTechConfig() {
+      const validUid = document.getElementById("cfgValidUid").value.trim() || "A1:B2:C3:D4:E5";
+      const validPin = document.getElementById("cfgValidPin").value.trim() || "4321";
+      const wrongPin = validPin === "0000" ? "9999" : "0000";
+      return { validUid, validPin, wrongPin };
+    }
+
+    /* ==================== RENDEROWANIE KART SCENARIUSZY ==================== */
+    function renderScenarioCards() {
+      const containers = {
+        auth: document.getElementById("groupAuth"),
+        alarm: document.getElementById("groupAlarm"),
+        security: document.getElementById("groupSecurity")
+      };
+
+      Object.values(containers).forEach(c => { c.innerHTML = ""; });
+
+      for (const sc of SCENARIOS) {
+        const card = document.createElement("div");
+        card.className = `scenario-card ${sc.cssCat}`;
+        card.id = `card-${sc.id}`;
+
+        card.innerHTML = `
+          <div>
+            <div class="sc-head">
+              <div class="sc-title"></div>
+              <span class="sc-badge" id="badge-${sc.id}">GOTOWY</span>
+            </div>
+            <div class="sc-steps" style="margin-top:6px;"></div>
+            <div class="sc-desc" style="margin-top:6px;"></div>
+          </div>
+          <div class="sc-foot">
+            <span class="sc-expect"></span>
+            <button type="button" class="action-btn btn-primary btn-mini sc-run-btn" id="btn-${sc.id}">
+              ▶ Uruchom
+            </button>
+          </div>
+        `;
+        card.querySelector(".sc-title").textContent = sc.title;
+        card.querySelector(".sc-steps").textContent = sc.stepsText;
+        card.querySelector(".sc-desc").textContent = sc.desc;
+        card.querySelector(".sc-expect").textContent = sc.expect;
+        card.querySelector(".sc-run-btn").addEventListener("click", () => executeScenario(sc));
+
+        containers[sc.group].appendChild(card);
+      }
+    }
+
+    function setScenarioBadge(id, text, cls = "") {
+      const el = document.getElementById(`badge-${id}`);
+      if (!el) return;
+      el.textContent = text;
+      el.className = `sc-badge ${cls}`.trim();
+    }
+
+    function setScenarioButtonsDisabled(disabled, activeId = null) {
+      for (const sc of SCENARIOS) {
+        const btn = document.getElementById(`btn-${sc.id}`);
+        const card = document.getElementById(`card-${sc.id}`);
+        if (btn) btn.disabled = disabled;
+        if (card) card.classList.toggle("running", sc.id === activeId);
+      }
+      document.getElementById("btnStopScenario").disabled = !disabled;
+    }
+
+    /* ==================== DZIENNIK WYKONANIA ==================== */
+    function appendLog(text, type = "info") {
+      const box = document.getElementById("logConsole");
+      const line = document.createElement("div");
+      line.className = `log-line log-${type}`;
+      if (type === "sep") {
+        line.textContent = text;
+      } else {
+        const ts = new Date().toLocaleTimeString("pl-PL", { hour12: false });
+        line.textContent = `[${ts}] ${text}`;
+      }
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearScenarioLog() {
+      const box = document.getElementById("logConsole");
+      box.innerHTML = "";
+      appendLog("Dziennik wyczyszczony.", "info");
+    }
+
+    async function copyScenarioLog() {
+      const text = Array.from(document.querySelectorAll("#logConsole .log-line"))
+        .map(el => el.textContent)
+        .join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        appendLog("Skopiowano treść dziennika do schowka.", "ok");
+      } catch (_) {
+        appendLog("Nie udało się skopiować do schowka (brak uprawnień).", "warn");
+      }
+    }
+
+    function setLogProgress(pct, label = "") {
+      document.getElementById("logProgressBar").style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      document.getElementById("logWaitLabel").textContent = label;
+    }
+
+    function cancelActiveScenario() {
+      if (scenarioRunning) {
+        cancelRequested = true;
+        appendLog("Żądanie przerwania scenariusza...", "warn");
+      }
+    }
+
+    async function cancellableSleep(ms) {
+      const start = Date.now();
+      while (Date.now() - start < ms) {
+        if (cancelRequested) throw new ScenarioCancelledError();
+        await new Promise(r => setTimeout(r, Math.min(100, ms - (Date.now() - start))));
+      }
+    }
+
+    async function sleepWithProgress(ms, labelPrefix = "Oczekiwanie") {
+      const start = Date.now();
+      while (true) {
+        if (cancelRequested) throw new ScenarioCancelledError();
+        const elapsed = Date.now() - start;
+        const left = Math.max(0, ms - elapsed);
+        setLogProgress((elapsed / ms) * 100, `${labelPrefix}: ${(left / 1000).toFixed(1)} s`);
+        if (left <= 0) {
+          setLogProgress(100, "");
+          return;
+        }
+        await new Promise(r => setTimeout(r, Math.min(100, left)));
+      }
+    }
+
+    /* ==================== KOMUNIKACJA Z API ==================== */
+    async function fetchStatus() {
+      try {
+        const res = await fetch(`/api/status/${LAB_ID}`);
+        const data = await res.json();
+
+        const netBadge = document.getElementById("netBadge");
+        if (data.online) {
+          netBadge.textContent = "🟢 WĘZEŁ ONLINE";
+          netBadge.className = "badge-net";
+        } else {
+          netBadge.textContent = "🔴 WĘZEŁ OFFLINE (Bufor SQLite)";
+          netBadge.className = "badge-net offline";
+        }
+
+        const st = data.state || "NO_DATA";
+        currentSystemState = st;
+        renderKioskStatus(st);
+        renderTechStatePill(st);
+        return data;
+      } catch (err) {
+        const netBadge = document.getElementById("netBadge");
+        netBadge.textContent = "🔴 BRAK POŁĄCZENIA Z API";
+        netBadge.className = "badge-net offline";
+        return null;
+      }
+    }
+
+    function renderTechStatePill(st) {
+      const pill = document.getElementById("techStatePill");
+      pill.textContent = `STAN WĘZŁA: ${st}`;
+      pill.className = `state-pill s-${st}`;
+    }
+
+    async function sendCommandApi(action, extra = {}) {
+      const res = await fetch("/api/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lab_id: LAB_ID, action, ...extra })
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+      return { ok: res.ok, status: res.status, data };
+    }
+
+    async function techSend(action, extra = {}, label = null) {
+      if (cancelRequested) throw new ScenarioCancelledError();
+      const shownExtra = { ...extra };
+      if (shownExtra.pin !== undefined) shownExtra.pin = "*".repeat(String(shownExtra.pin).length || 4);
+      const reqDesc = label || `${action}${Object.keys(shownExtra).length ? " " + JSON.stringify(shownExtra) : ""}`;
+      appendLog(`→ POST /api/command (${reqDesc})`, "cmd");
+
+      const { ok, status, data } = await sendCommandApi(action, extra);
+      if (!ok) {
+        appendLog(`← HTTP ${status}: ${data.detail || "błąd komendy"}`, "err");
+        return { ok: false, status, state: null, latency: null, slaOk: null, data };
+      }
+
+      const st = data.ack?.state ?? null;
+      const lat = data.latency_ms ?? null;
+      const slaOk = data.within_400ms_sla;
+      const slaText = slaOk === true ? "SLA OK" : (slaOk === false ? "SLA > 400 ms" : "brak SLA");
+      if (st) {
+        currentSystemState = st;
+        renderKioskStatus(st);
+        renderTechStatePill(st);
+      }
+      appendLog(`← ACK: state=${st ?? "?"} | ${lat ?? "?"} ms | ${slaText}`, "info");
+      return { ok: true, status, state: st, latency: lat, slaOk, data };
+    }
+
+    async function logLatestAlarmEvidence() {
+      try {
+        await sleepWithProgress(800, "Pobieranie dowodu");
+        const res = await fetch("/api/alarms");
+        const data = await res.json();
+        const alarms = data.alarms || [];
+        const latest = alarms.reduce((best, item) => {
+          if (!best) return item;
+          const tBest = Number(best.timestamp ?? best.ts ?? 0);
+          const tItem = Number(item.timestamp ?? item.ts ?? 0);
+          return tItem >= tBest ? item : best;
+        }, null);
+        if (!latest) return;
+        const ev = latest.evidence || {};
+        const file = ev.evidence_file || latest.video_file || latest.file;
+        const hash = ev.sha256 || latest.sha256;
+        if (file || hash) {
+          const shortHash = hash && hash.length > 20 ? `${hash.slice(0, 16)}...${hash.slice(-8)}` : (hash || "brak");
+          appendLog(`🎥 Najnowszy dowód: ${file || "—"} | SHA-256: ${shortHash}`, "ok");
+        }
+      } catch (_) {}
+    }
+
+    /* ==================== URUCHAMIANIE SCENARIUSZY ==================== */
+    async function executeScenario(sc) {
+      if (scenarioRunning) return;
+      scenarioRunning = true;
+      cancelRequested = false;
+
+      // Wyłącz ewentualne odliczanie w zakładce Terminal Dostępu, żeby uniknąć kolizji
+      stopCountdown();
+      clearPin();
+
+      setScenarioButtonsDisabled(true, sc.id);
+      setScenarioBadge(sc.id, "W TOKU", "run");
+      document.getElementById("logActiveName").textContent = `Uruchomiony: ${sc.title}`;
+      setLogProgress(0, "");
+      appendLog(`▶ SCENARIUSZ: ${sc.title}`, "sep");
+
+      let result = "info";
+      try {
+        const res = await sc.run();
+        result = res || "info";
+        if (result === "pass") {
+          setScenarioBadge(sc.id, "PASS", "pass");
+          appendLog(`✅ Wynik: PASS (${sc.title})`, "ok");
+        } else if (result === "fail") {
+          setScenarioBadge(sc.id, "FAIL", "fail");
+          appendLog(`❌ Wynik: FAIL (${sc.title})`, "err");
+        } else {
+          setScenarioBadge(sc.id, "INFO", "info");
+          appendLog(`ℹ️ Zakończono ze statusem INFO (${sc.title})`, "warn");
+        }
+      } catch (err) {
+        if (err instanceof ScenarioCancelledError) {
+          setScenarioBadge(sc.id, "PRZERWANO", "info");
+          appendLog("⏹️ Przerwano scenariusz. Jeśli sesja RFID była otwarta, poczekaj 10 s lub uruchom RESET.", "warn");
+        } else {
+          setScenarioBadge(sc.id, "BŁĄD", "fail");
+          appendLog(`❌ Błąd sieci / wykonania: ${err.message || err}`, "err");
+        }
+      } finally {
+        await fetchStatus();
+        setLogProgress(0, "");
+        document.getElementById("logActiveName").textContent = "Gotowy — wybierz scenariusz do uruchomienia.";
+        scenarioRunning = false;
+        cancelRequested = false;
+        setScenarioButtonsDisabled(false);
+      }
+    }
+
+    async function helperDoValid2FA(cfg) {
+      const r1 = await techSend("RFID", { uid: cfg.validUid });
+      if (!r1.ok) return { ok: false, state: r1.state };
+      await sleepWithProgress(600, "Pauza przed PIN");
+      const r2 = await techSend("PIN", { pin: cfg.validPin });
+      return { ok: r2.ok && r2.state === "DISARMED", state: r2.state };
+    }
+
+    async function runAuth2faOk() {
+      const cfg = getTechConfig();
+      const res = await helperDoValid2FA(cfg);
+      if (res.ok) return "pass";
+      appendLog(`Oczekiwano DISARMED, otrzymano ${res.state ?? "?"}. Sprawdź UID/PIN w parametrach lub czy nie trwa poprzednia sesja RFID.`, "err");
+      return "fail";
+    }
+
+    async function runArmCycle() {
+      const cfg = getTechConfig();
+      const st = await fetchStatus();
+      if ((st?.state || currentSystemState) !== "DISARMED") {
+        appendLog("Stan ≠ DISARMED — wykonuję najpierw poprawną autoryzację 2FA.", "info");
+        const auth = await helperDoValid2FA(cfg);
+        if (!auth.ok) return "fail";
+        await sleepWithProgress(500, "Stabilizacja");
+      }
+      const res = await techSend("ARM");
+      return res.ok && res.state === "ARMED" ? "pass" : "fail";
+    }
+
+    async function runFullE2e() {
+      const cfg = getTechConfig();
+      const st = await fetchStatus();
+      if ((st?.state || currentSystemState) === "LOCKDOWN") {
+        appendLog("Węzeł jest w LOCKDOWN — wykonuję najpierw 2FA, aby wyjść z blokady.", "warn");
+        const unlock = await helperDoValid2FA(cfg);
+        if (!unlock.ok) return "fail";
+        await sleepWithProgress(600, "Stabilizacja");
+      }
+
+      const bad = await techSend("RFID", { uid: UNKNOWN_UID });
+      if (!bad.ok || bad.state !== "ALARM") {
+        appendLog(`Nie udało się wyzwolić ALARM (stan: ${bad.state}).`, "err");
+        return "fail";
+      }
+      await logLatestAlarmEvidence();
+      await sleepWithProgress(1500, "Podgląd w Grafanie");
+
+      const auth = await helperDoValid2FA(cfg);
+      if (!auth.ok) {
+        appendLog("Rozbrojenie 2FA po alarmie nie powiodło się.", "err");
+        return "fail";
+      }
+      await sleepWithProgress(1000, "Podgląd DISARMED");
+
+      const arm = await techSend("ARM");
+      return arm.ok && arm.state === "ARMED" ? "pass" : "fail";
+    }
+
+    async function runWatchOccupied() {
+      const cfg = getTechConfig();
+      let st = (await fetchStatus())?.state || currentSystemState;
+      if (st !== "ARMED") {
+        if (st !== "DISARMED") {
+          appendLog(`Aktualny stan to ${st} — najpierw rozbrajam przez 2FA.`, "info");
+          const auth = await helperDoValid2FA(cfg);
+          if (!auth.ok) return "fail";
+          await sleepWithProgress(500, "Stabilizacja");
+        }
+        const arm = await techSend("ARM");
+        if (!arm.ok || arm.state !== "ARMED") return "fail";
+      }
+
+      appendLog("Nasłuchuję /api/status (maks. 40 s) na fuzję motion_camera=1 i presence_pir=1...", "info");
+      const maxMs = 40000;
+      const start = Date.now();
+      while (Date.now() - start < maxMs) {
+        if (cancelRequested) throw new ScenarioCancelledError();
+        const data = await fetchStatus();
+        const s = data?.sensors || {};
+        const cam = s.motion_camera === undefined ? "?" : s.motion_camera;
+        const pir = s.presence_pir === undefined ? "?" : s.presence_pir;
+        if (data?.state === "OCCUPIED") {
+          appendLog(`Wykryto przejście ARMED → OCCUPIED (camera=${cam}, pir=${pir}).`, "ok");
+          return "pass";
+        }
+        const elapsed = Date.now() - start;
+        setLogProgress((elapsed / maxMs) * 100, `Pozostało: ${Math.max(0, (maxMs - elapsed) / 1000).toFixed(0)} s`);
+        appendLog(`Odczyt: state=${data?.state ?? "?"} | camera=${cam} | pir=${pir}`, "info");
+        await cancellableSleep(2000);
+      }
+
+      appendLog("W ciągu 40 s nie wystąpiła jednoczesna detekcja (camera=1 i pir=1). Spróbuj ponownie — PIR jest losowany (~10% na cykl).", "warn");
+      return "info";
+    }
+
+    async function runUnknownRfid() {
+      const startState = (await fetchStatus())?.state || currentSystemState;
+      const res = await techSend("RFID", { uid: UNKNOWN_UID });
+      if (!res.ok) return "fail";
+      if (startState === "LOCKDOWN") {
+        appendLog("System był w LOCKDOWN — zgodnie z logiką węzła utrzymano LOCKDOWN zamiast przejścia do ALARM.", "warn");
+        return res.state === "LOCKDOWN" ? "info" : "fail";
+      }
+      if (res.state === "ALARM") {
+        await logLatestAlarmEvidence();
+        return "pass";
+      }
+      return "fail";
+    }
+
+    async function runWrongPin() {
+      const cfg = getTechConfig();
+      const startState = (await fetchStatus())?.state || currentSystemState;
+      const r1 = await techSend("RFID", { uid: cfg.validUid });
+      if (!r1.ok) return "fail";
+      await sleepWithProgress(600, "Pauza przed PIN");
+      const r2 = await techSend("PIN", { pin: cfg.wrongPin });
+      if (!r2.ok) return "fail";
+      if (startState === "LOCKDOWN") {
+        appendLog("System był w LOCKDOWN — błędny PIN utrzymał blokadę LOCKDOWN.", "warn");
+        return r2.state === "LOCKDOWN" ? "info" : "fail";
+      }
+      if (r2.state === "ALARM") {
+        await logLatestAlarmEvidence();
+        return "pass";
+      }
+      return "fail";
+    }
+
+    async function runDuplicateRfid() {
+      const cfg = getTechConfig();
+      const startState = (await fetchStatus())?.state || currentSystemState;
+      const r1 = await techSend("RFID", { uid: cfg.validUid }, `RFID #1 (${cfg.validUid})`);
+      if (!r1.ok) return "fail";
+      await sleepWithProgress(500, "Otwarta sesja PIN");
+      const r2 = await techSend("RFID", { uid: cfg.validUid }, `RFID #2 — duplikat (${cfg.validUid})`);
+      if (!r2.ok) return "fail";
+
+      appendLog("Uwaga: po duplikacie skanu sesja auth_in_progress w aktualnym labsentinel_node.py wygaśnie dopiero po 10 s lub po RESET.", "warn");
+      if (startState === "LOCKDOWN") {
+        return r2.state === "LOCKDOWN" ? "info" : "fail";
+      }
+      if (r2.state === "ALARM") {
+        await logLatestAlarmEvidence();
+        return "pass";
+      }
+      return "fail";
+    }
+
+    async function runPinTimeout() {
+      const cfg = getTechConfig();
+      const startState = (await fetchStatus())?.state || currentSystemState;
+      const r1 = await techSend("RFID", { uid: cfg.validUid });
+      if (!r1.ok) return "fail";
+      await sleepWithProgress(11000, "Czekam na timeout PIN");
+      const data = await fetchStatus();
+      const after = data?.state;
+      appendLog(`Stan po upływie 11 s: ${after ?? "?"}`, "info");
+      if (startState === "LOCKDOWN") {
+        return after === "LOCKDOWN" ? "info" : "fail";
+      }
+      if (after === "ALARM") {
+        await logLatestAlarmEvidence();
+        return "pass";
+      }
+      return "fail";
+    }
+
+    async function runLockdownTrigger() {
+      const res = await techSend("LOCKDOWN");
+      return res.ok && res.state === "LOCKDOWN" ? "pass" : "fail";
+    }
+
+    async function runLockdownResilience() {
+      const cfg = getTechConfig();
+      const s1 = await techSend("LOCKDOWN");
+      if (!s1.ok || s1.state !== "LOCKDOWN") return "fail";
+
+      const s2 = await techSend("ARM");
+      if (!s2.ok || s2.state !== "LOCKDOWN") {
+        appendLog("BŁĄD: ARM nie powinien zmieniać stanu LOCKDOWN!", "err");
+        return "fail";
+      }
+
+      const s3 = await techSend("RFID", { uid: UNKNOWN_UID });
+      if (!s3.ok || s3.state !== "LOCKDOWN") {
+        appendLog("BŁĄD: nieznana karta zmieniła stan LOCKDOWN!", "err");
+        return "fail";
+      }
+
+      const s4 = await techSend("RFID", { uid: cfg.validUid });
+      if (!s4.ok || s4.state !== "LOCKDOWN") return "fail";
+      await sleepWithProgress(500, "Pauza przed PIN");
+      const s5 = await techSend("PIN", { pin: cfg.wrongPin });
+      return s5.ok && s5.state === "LOCKDOWN" ? "pass" : "fail";
+    }
+
+    async function runPinWithoutRfid() {
+      const cfg = getTechConfig();
+      const before = (await fetchStatus())?.state || currentSystemState;
+      const res = await techSend("PIN", { pin: cfg.validPin });
+      if (!res.ok) return "fail";
+      appendLog(`Stan przed: ${before} | Stan po: ${res.state}`, "info");
+      return res.state === before ? "pass" : "fail";
+    }
+
+    async function runSlaLatency() {
+      const cfg = getTechConfig();
+      const calls = [
+        ["RFID", { uid: cfg.validUid }],
+        ["PIN", { pin: cfg.validPin }],
+        ["ARM", {}],
+        ["ARM", {}],
+        ["LOCKDOWN", {}]
+      ];
+      const latencies = [];
+      let allWithinSla = true;
+      for (let i = 0; i < calls.length; i++) {
+        const [action, extra] = calls[i];
+        if (i === 1) await sleepWithProgress(300, "Pauza 2FA");
+        const r = await techSend(action, extra);
+        if (!r.ok) return "fail";
+        if (typeof r.latency === "number") latencies.push(r.latency);
+        if (r.slaOk === false) allWithinSla = false;
+      }
+
+      if (latencies.length) {
+        const min = Math.min(...latencies);
+        const max = Math.max(...latencies);
+        const avg = latencies.reduce((a, b) => a + b, 0) / latencies.length;
+        appendLog(`Statystyki ACK (${latencies.length} próbek): min=${min.toFixed(2)} ms | śr=${avg.toFixed(2)} ms | max=${max.toFixed(2)} ms`, allWithinSla ? "ok" : "warn");
+      }
+      return allWithinSla ? "pass" : "fail";
+    }
+
+    async function runRemoteReset() {
+      const res = await techSend("RESET");
+      if (!res.ok) {
+        appendLog("Sprawdź, czy backend_api.py akceptuje action='RESET' i czy labsentinel_app został przebudowany.", "warn");
+        return "fail";
+      }
+      if (res.state === "DISARMED" || res.state === "ARMED") {
+        appendLog(`Stan po RESET: ${res.state}.`, "ok");
+        return "pass";
+      }
+      appendLog(`RESET nie zmienił stanu (${res.state}). Sprawdź, czy kontener labsentinel_app uruchamia nową wersję labsentinel_node.py.`, "warn");
+      return "fail";
+    }
+
+    /* ==================== TERMINAL DOSTĘPU (KIOSK) ==================== */
     function setTerminalMessage(text, tone = "info") {
       const cls = "terminal-msg" + (tone === "ok" ? " msg-ok" : tone === "warn" ? " msg-warn" : tone === "err" ? " msg-err" : "");
-      for (const id of ["kioskTermMsg", "opTermMsg"]) {
-        const el = document.getElementById(id);
-        el.textContent = text;
-        el.className = cls;
-      }
+      const el = document.getElementById("kioskTermMsg");
+      el.textContent = text;
+      el.className = cls;
     }
 
     function setTimerWidth(pct) {
       document.getElementById("kioskTimerBar").style.width = `${pct}%`;
-      document.getElementById("opTimerBar").style.width = `${pct}%`;
-    }
-
-    function formatSensor(val, unit) {
-      if (val === null || val === undefined) {
-        return `<span class="sensor-fault">⚠️ Awaria czujnika</span>`;
-      }
-      return `${Number(val).toFixed(1)} ${unit}`;
-    }
-
-    function updateActuators(act) {
-      const elLight = document.getElementById("actLight");
-      elLight.textContent = act.light_relay ? "ON" : "OFF";
-      elLight.className = "status " + (act.light_relay ? "on-active" : "on-off");
-
-      const elVent = document.getElementById("actVent");
-      elVent.textContent = act.ventilation_relay ? "ON" : "OFF";
-      elVent.className = "status " + (act.ventilation_relay ? "on-active" : "on-off");
-
-      const barrierText = act.barrier || "—";
-      const barrierClass = barrierText === "LOCKED" ? "on-danger" : (barrierText === "OPEN" ? "on-active" : "on-off");
-      const elBar = document.getElementById("actBarrier");
-      elBar.textContent = barrierText;
-      elBar.className = "status " + barrierClass;
-
-      const elSiren = document.getElementById("actSiren");
-      elSiren.textContent = act.siren_strobe ? "AKTYWNA" : "OFF";
-      elSiren.className = "status " + (act.siren_strobe ? "on-danger" : "on-off");
     }
 
     function renderKioskStatus(st) {
@@ -769,94 +1478,6 @@
       }
     }
 
-    function applyStateToUI(st, actuators) {
-      currentSystemState = st;
-      const desc = STATE_DESCRIPTIONS[st] || "";
-
-      // Panel Operatora pokazuje bezpośredni stan maszyny stanów
-      const opBox = document.getElementById("opStateBox");
-      opBox.className = `state-box state-${st}`;
-      document.getElementById("opStateValue").textContent = st;
-      document.getElementById("opStateDesc").textContent = desc;
-
-      // Terminal Dostępu pokazuje status wynikający z autoryzacji użytkownika
-      renderKioskStatus(st);
-
-      const act = (actuators && Object.keys(actuators).length > 0)
-        ? actuators
-        : (FALLBACK_ACTUATORS[st] || FALLBACK_ACTUATORS.NO_DATA);
-      updateActuators(act);
-    }
-
-    async function fetchStatus() {
-      try {
-        const res = await fetch(`/api/status/${LAB_ID}`);
-        const data = await res.json();
-
-        const netBadge = document.getElementById("netBadge");
-        if (data.online) {
-          netBadge.textContent = "🟢 WĘZEŁ ONLINE";
-          netBadge.className = "badge-net";
-        } else {
-          netBadge.textContent = "🔴 WĘZEŁ OFFLINE (Bufor SQLite)";
-          netBadge.className = "badge-net offline";
-        }
-
-        const st = data.state || "NO_DATA";
-        applyStateToUI(st, data.actuators);
-
-        const s = data.sensors || {};
-        document.getElementById("valTemp").innerHTML = formatSensor(s.temperature, "°C");
-        document.getElementById("valHum").innerHTML = formatSensor(s.humidity, "%");
-        document.getElementById("valLights").innerHTML = formatSensor(s.lights, "lx");
-        document.getElementById("valNoise").innerHTML = formatSensor(s.noise, "dB");
-
-        const camOn = s.motion_camera === 1;
-        document.getElementById("dotCam").className = "dot" + (camOn ? " active" : "");
-        document.getElementById("txtCam").textContent = s.motion_camera == null
-          ? "Błąd odczytu"
-          : (camOn ? "WYKRYTO RUCH (1)" : "Brak ruchu (0)");
-
-        const pirOn = s.presence_pir === 1;
-        document.getElementById("dotPir").className = "dot" + (pirOn ? " active" : "");
-        document.getElementById("txtPir").textContent = s.presence_pir == null
-          ? "Błąd odczytu"
-          : (pirOn ? "WYKRYTO OBECNOŚĆ (1)" : "Brak obecności (0)");
-      } catch (err) {
-        const netBadge = document.getElementById("netBadge");
-        netBadge.textContent = "🔴 BRAK POŁĄCZENIA Z API";
-        netBadge.className = "badge-net offline";
-      }
-    }
-
-    async function fetchAlarms() {
-      try {
-        const res = await fetch("/api/alarms");
-        const data = await res.json();
-        const list = data.alarms || [];
-        const tbody = document.getElementById("alarmsBody");
-        if (!Array.isArray(list) || list.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted)">Brak zarejestrowanych alarmów.</td></tr>`;
-          return;
-        }
-        tbody.innerHTML = list.slice(0, 8).map(item => {
-          const dt = item.timestamp ? new Date(item.timestamp * 1000).toLocaleString("pl-PL") : "—";
-          const ev = item.evidence || {};
-          const file = ev.evidence_file || item.video_file || item.file || "—";
-          const hash = ev.sha256 || item.sha256 || "—";
-          const shortHash = hash.length > 20 ? hash.slice(0, 16) + "..." + hash.slice(-8) : hash;
-          return `
-            <tr>
-              <td>${dt}</td>
-              <td class="mono">${file}</td>
-              <td class="mono" title="${hash}">${shortHash}</td>
-              <td><button type="button" class="action-btn btn-secondary btn-mini" onclick="navigator.clipboard.writeText('${hash}')">Kopiuj SHA-256</button></td>
-            </tr>
-          `;
-        }).join("");
-      } catch (_) {}
-    }
-
     function startCountdown() {
       clearInterval(countdownTimer);
       authSessionActive = true;
@@ -877,7 +1498,6 @@
           } else {
             setTerminalMessage("⏰ Czas na wpisanie kodu PIN upłynął — stan: ALARM! Wklej kartę i spróbuj ponownie.", "err");
           }
-          setTimeout(fetchAlarms, 600);
         } else {
           setTimerWidth((left / 10.0) * 100);
           setTerminalMessage(`Karta zeskanowana — wpisz PIN i kliknij OK (${left.toFixed(1)} s)`, "warn");
@@ -891,19 +1511,30 @@
       setTimerWidth(0);
     }
 
-    async function scanRfid(uid, focusPinAfter = false) {
-      const cleanUid = (uid || "").trim();
+    async function kioskSendControl(action, extra = {}) {
+      try {
+        const { ok, status, data } = await sendCommandApi(action, extra);
+        if (ok) {
+          setTimeout(fetchStatus, 250);
+          return data;
+        }
+        setTerminalMessage(`⚠️ Błąd komendy ${action}: ${data.detail || status}`, "err");
+      } catch (_) {
+        setTerminalMessage(`❌ Błąd sieci podczas wysyłania komendy ${action}.`, "err");
+      }
+      return null;
+    }
+
+    async function scanKioskRfid(focusPinAfter = true) {
+      const cleanUid = document.getElementById("kioskRfidInput").value.trim();
       if (!cleanUid) {
         setTerminalMessage("⚠️ Wklej najpierw identyfikator karty RFID.", "warn");
         return false;
       }
 
-      // Zapobiega wysłaniu drugiego skanu RFID podczas aktywnej 10-sekundowej sesji
       if (authSessionActive) {
         setTerminalMessage("⏳ Sesja dla tej karty już trwa — wpisz PIN i kliknij OK (lub poczekaj na koniec odliczania).", "warn");
-        if (focusPinAfter) {
-          document.getElementById("kioskPinInput").focus();
-        }
+        if (focusPinAfter) document.getElementById("kioskPinInput").focus();
         return true;
       }
 
@@ -911,57 +1542,32 @@
       const prevState = currentSystemState;
       setTerminalMessage(`Skanowanie karty ${cleanUid}...`, "info");
 
-      const res = await sendControl("RFID", { uid: cleanUid });
+      const res = await kioskSendControl("RFID", { uid: cleanUid });
       if (!res) return false;
 
       const backendState = res.ack?.state;
-
-      // Jeśli system NIE był w ALARM, a po skanie karty przeszedł do ALARM, karta została odrzucona
       if (prevState !== "ALARM" && backendState === "ALARM") {
         stopCountdown();
         clearPin();
-        applyStateToUI(backendState, null);
+        currentSystemState = backendState;
+        renderKioskStatus(backendState);
+        renderTechStatePill(backendState);
         setTerminalMessage(`🚫 Nieznana karta (${cleanUid}) — wyzwolono ALARM! Wklej poprawną kartę i PIN, aby rozbroić.`, "err");
-        setTimeout(fetchStatus, 250);
-        setTimeout(fetchAlarms, 700);
         return false;
       }
 
-      // Jeśli system był już w ALARM lub LOCKDOWN, węzeł utrzymuje ten stan do czasu podania poprawnego PIN-u
       if (backendState) {
         currentSystemState = backendState;
+        renderTechStatePill(backendState);
       }
       startCountdown();
-      if (focusPinAfter) {
-        document.getElementById("kioskPinInput").focus();
-      }
-      setTimeout(fetchStatus, 250);
+      if (focusPinAfter) document.getElementById("kioskPinInput").focus();
       return true;
-    }
-
-    async function scanKioskRfid() {
-      const uid = document.getElementById("kioskRfidInput").value.trim();
-      await scanRfid(uid, true);
-    }
-
-    function scanCustomRfid() {
-      const input = document.getElementById("customRfidInput");
-      if (input.value.trim()) {
-        document.getElementById("kioskRfidInput").value = input.value.trim();
-        scanRfid(input.value.trim(), false);
-      }
-    }
-
-    function togglePinVisibility() {
-      const pinEl = document.getElementById("kioskPinInput");
-      pinEl.type = pinEl.type === "password" ? "text" : "password";
     }
 
     function pressKey(digit) {
       const pinEl = document.getElementById("kioskPinInput");
-      if (pinEl.value.length < 6) {
-        pinEl.value += digit;
-      }
+      if (pinEl.value.length < 6) pinEl.value += digit;
     }
 
     function clearPin() {
@@ -979,14 +1585,13 @@
         return;
       }
 
-      // Jeśli użytkownik wkleił zarówno RFID, jak i PIN bez wcześniejszego kliknięcia „Przyłóż”
       if (!authSessionActive) {
         if (!kioskUid) {
           setTerminalMessage("⚠️ Najpierw wklej identyfikator karty RFID.", "warn");
           document.getElementById("kioskRfidInput").focus();
           return;
         }
-        const rfidOk = await scanRfid(kioskUid, false);
+        const rfidOk = await scanKioskRfid(false);
         if (!rfidOk) return;
       }
 
@@ -995,81 +1600,42 @@
       const prevState = currentSystemState;
       setTerminalMessage("Weryfikacja kodu PIN...", "info");
 
-      const res = await sendControl("PIN", { pin: entered });
+      const res = await kioskSendControl("PIN", { pin: entered });
       if (!res) return;
 
       const backendState = res.ack?.state;
       if (backendState === "DISARMED") {
         terminalUnlocked = true;
         document.getElementById("kioskRfidInput").value = "";
-        applyStateToUI(backendState, null);
+        currentSystemState = backendState;
+        renderKioskStatus(backendState);
+        renderTechStatePill(backendState);
         setTerminalMessage("✅ Autoryzacja poprawna — system rozbrojony, dostęp przyznany.", "ok");
       } else if (backendState === "ALARM") {
         terminalUnlocked = false;
-        applyStateToUI(backendState, null);
+        currentSystemState = backendState;
+        renderKioskStatus(backendState);
+        renderTechStatePill(backendState);
         setTerminalMessage("❌ Nieznana karta RFID lub błędny kod PIN — stan: ALARM! Wklej poprawną kartę i spróbuj ponownie.", "err");
       } else if (backendState === "LOCKDOWN") {
         terminalUnlocked = false;
-        applyStateToUI(backendState, null);
+        currentSystemState = backendState;
+        renderKioskStatus(backendState);
+        renderTechStatePill(backendState);
         setTerminalMessage("🔒 Nieznana karta RFID lub błędny kod PIN — utrzymano blokadę LOCKDOWN.", "err");
       } else {
         terminalUnlocked = false;
-        applyStateToUI(backendState || prevState, null);
+        currentSystemState = backendState || prevState;
+        renderKioskStatus(currentSystemState);
+        renderTechStatePill(currentSystemState);
         setTerminalMessage("⚠️ Sesja autoryzacji nieaktywna — przyłóż kartę RFID ponownie.", "warn");
       }
-
-      setTimeout(fetchStatus, 250);
-      setTimeout(fetchAlarms, 700);
     }
 
-    async function triggerRemoteCommand(action) {
-      const res = await sendControl(action);
-      if (!res) return;
-
-      const backendState = res.ack?.state;
-      if (backendState) {
-        applyStateToUI(backendState, null);
-      }
-
-      if (action === "ARM" && backendState !== "ARMED") {
-        const ackEl = document.getElementById("ackStatus");
-        ackEl.textContent = `⚠️ Komenda ARM zignorowana przez węzeł — aktualny stan to ${backendState} (wymagany DISARMED).`;
-      } else if (action === "LOCKDOWN" && backendState === "LOCKDOWN") {
-        stopCountdown();
-        clearPin();
-        terminalUnlocked = false;
-        setTerminalMessage("🔒 Aktywowano zdalną blokadę krytyczną (LOCKDOWN).", "err");
-      }
-    }
-
-    async function sendControl(action, extra = {}) {
-      const ackEl = document.getElementById("ackStatus");
-      try {
-        const res = await fetch("/api/command", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ lab_id: LAB_ID, action, ...extra })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          const slaTag = data.within_400ms_sla ? "SLA ≤ 400 ms OK" : "SLA > 400 ms";
-          ackEl.textContent = `✅ Komenda ${action} → stan: ${data.ack?.state ?? "?"} (ACK w ${data.latency_ms ?? "<50"} ms | ${slaTag})`;
-          setTimeout(fetchStatus, 250);
-          return data;
-        } else {
-          ackEl.textContent = `⚠️ Błąd komendy ${action}: ${data.detail || res.status}`;
-        }
-      } catch (e) {
-        ackEl.textContent = `❌ Błąd sieci podczas wysyłania komendy ${action}.`;
-      }
-      return null;
-    }
-
-    // Obsługa klawisza Enter w polach RFID i PIN
     document.getElementById("kioskRfidInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        scanKioskRfid();
+        scanKioskRfid(true);
       }
     });
 
@@ -1080,10 +1646,11 @@
       }
     });
 
+    /* ==================== START ==================== */
+    loadTechConfig();
+    renderScenarioCards();
     fetchStatus();
-    fetchAlarms();
     setInterval(fetchStatus, 2000);
-    setInterval(fetchAlarms, 4000);
   </script>
 </body>
 </html>
