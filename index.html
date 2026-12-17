@@ -1195,7 +1195,7 @@
           </div>
         `;
         card.querySelector(".sc-title").textContent = sc.title;
-        card.querySelector(".sc-steps").textContent = sc.stepsText;
+        card.querySelector(".sc-steps").textContent = `Zmiana odczytów T/H/LUX/dB -> ${sc.stepsText}`;
         card.querySelector(".sc-desc").textContent = sc.desc;
         card.querySelector(".sc-expect").textContent = sc.expect;
         card.querySelector(".sc-run-btn").addEventListener("click", () => executeScenario(sc));
@@ -1405,6 +1405,69 @@
     }
 
     /* ==================== URUCHAMIANIE SCENARIUSZY ==================== */
+    function chooseChangedSensorValue(currentValue, candidates, minDifference) {
+      const current = Number.isFinite(Number(currentValue)) ? Number(currentValue) : null;
+      return candidates.find(value => current === null || Math.abs(value - current) >= minDifference) ?? candidates[0];
+    }
+
+    async function applyScenarioEnvironmentReadings(sc) {
+      const status = await fetchStatus();
+      const current = status?.sensors || {};
+      const defaults = { temperature: 22, humidity: 45, lights: 400, noise: 45 };
+      const previous = Object.fromEntries(
+        Object.keys(defaults).map(key => [
+          key,
+          typeof current[key] === "number" && Number.isFinite(current[key]) ? current[key] : defaults[key]
+        ])
+      );
+      const scenarioIndex = Math.max(0, SCENARIOS.findIndex(item => item.id === sc.id));
+      const candidates = {
+        temperature: [26, 19, 30, 16],
+        humidity: [65, 35, 80, 25],
+        lights: [120, 760, 40, 920],
+        noise: [32, 78, 20, 108]
+      };
+      const minDifferences = { temperature: 2, humidity: 5, lights: 20, noise: 5 };
+      const readings = Object.fromEntries(
+        Object.entries(candidates).map(([key, values]) => {
+          const offset = scenarioIndex % values.length;
+          const rotated = values.slice(offset).concat(values.slice(0, offset));
+          return [key, chooseChangedSensorValue(previous[key], rotated, minDifferences[key])];
+        })
+      );
+      let result;
+      try {
+        result = await techSend("SET_SENSORS", { sensors: readings, freeze: true }, "Próbki środowiskowe T/H/LUX/dB");
+      } catch (error) {
+        appendLog(`Nie udało się ustawić testowych odczytów środowiskowych: ${error.message || error}`, "err");
+        return { previous, applied: false, error };
+      }
+      if (!result.ok) return { previous, applied: false };
+
+      const units = { temperature: "°C", humidity: "%", lights: " lx", noise: " dB" };
+      const changes = Object.keys(readings)
+        .map(key => `${key}: ${previous[key]} -> ${readings[key]}${units[key]}`)
+        .join(" | ");
+      appendLog(`Odczyty środowiskowe zmienione i opublikowane do telemetrii: ${changes}.`, "ok");
+      return { previous, applied: true };
+    }
+
+    async function restoreScenarioEnvironmentReadings(previous) {
+      try {
+        const restored = await sendCommandApi("SET_SENSORS", {
+          sensors: previous,
+          freeze: false
+        });
+        if (!restored.ok) {
+          appendLog(`Nie udało się odtworzyć odczytów środowiskowych (HTTP ${restored.status}).`, "warn");
+          return;
+        }
+        appendLog("Przywrócono poprzednie odczyty środowiskowe.", "info");
+      } catch (err) {
+        appendLog(`Błąd przywracania odczytów środowiskowych: ${err.message || err}`, "warn");
+      }
+    }
+
     async function executeScenario(sc) {
       if (scenarioRunning) return;
       scenarioRunning = true;
@@ -1425,7 +1488,11 @@
       await reportScenarioRun(sc, runId, "STARTED");
 
       let result = "info";
+      let previousEnvironment = null;
       try {
+        const environment = await applyScenarioEnvironmentReadings(sc);
+        previousEnvironment = environment.previous;
+        if (!environment.applied) throw environment.error || new Error("Nie udało się zmienić odczytów środowiskowych.");
         const res = await sc.run();
         result = res || "info";
         if (result === "pass") {
@@ -1452,6 +1519,7 @@
           appendLog(`Błąd sieci / wykonania: ${err.message || err}`, "err");
         }
       } finally {
+        if (previousEnvironment) await restoreScenarioEnvironmentReadings(previousEnvironment);
         await fetchStatus();
         await reportScenarioRun(sc, runId, finalStatus, Date.now() - startedAt);
         setLogProgress(0, "");
