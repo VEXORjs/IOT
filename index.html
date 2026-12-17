@@ -791,7 +791,7 @@
           <div id="kioskStateBox" class="state-box state-LOCKED_IDLE" style="margin-bottom: 14px;">
             <div class="label">Status terminala</div>
             <div id="kioskStateValue" class="value">WYMAGANA AUTORYZACJA</div>
-            <div id="kioskStateDesc" class="desc">Wklej kartę RFID oraz podaj kod PIN, aby otworzyć</div>
+            <div id="kioskStateDesc" class="desc">Przyłóż kartę RFID oraz podaj kod PIN, aby otworzyć</div>
           </div>
 
           <div class="terminal-screen">
@@ -1897,7 +1897,7 @@
       } else {
         box.className = "state-box state-LOCKED_IDLE";
         valEl.textContent = "WYMAGANA AUTORYZACJA";
-        descEl.textContent = "Wklej kartę RFID oraz podaj kod PIN, aby otworzyć";
+        descEl.textContent = "Przyłóż kartę RFID oraz podaj kod PIN, aby otworzyć";
       }
     }
 
@@ -1919,7 +1919,7 @@
           if (currentSystemState === "LOCKDOWN") {
             setTerminalMessage("Czas na wpisanie PIN upłynął — utrzymano stan LOCKDOWN.", "err");
           } else {
-            setTerminalMessage("Czas na wpisanie kodu PIN upłynął — stan: ALARM! Wklej kartę i spróbuj ponownie.", "err");
+            setTerminalMessage("Czas na wpisanie kodu PIN upłynął — stan: ALARM! Przyłóż kartę i spróbuj ponownie.", "err");
           }
         } else {
           setTimerWidth((left / 10.0) * 100);
@@ -1975,7 +1975,7 @@
         currentSystemState = backendState;
         renderKioskStatus(backendState);
         renderTechStatePill(backendState);
-        setTerminalMessage(`Nieznana karta (${cleanUid}) — wyzwolono ALARM! Wklej poprawną kartę i PIN, aby rozbroić.`, "err");
+        setTerminalMessage(`Nieznana karta (${cleanUid}) — wyzwolono ALARM! Przyłóż poprawną kartę i PIN, aby rozbroić.`, "err");
         return false;
       }
 
@@ -2039,7 +2039,7 @@
         currentSystemState = backendState;
         renderKioskStatus(backendState);
         renderTechStatePill(backendState);
-        setTerminalMessage("Nieznana karta RFID lub błędny kod PIN — stan: ALARM! Wklej poprawną kartę i spróbuj ponownie.", "err");
+        setTerminalMessage("Nieznana karta RFID lub błędny kod PIN — stan: ALARM! Przyłóż poprawną kartę i spróbuj ponownie.", "err");
       } else if (backendState === "LOCKDOWN") {
         terminalUnlocked = false;
         currentSystemState = backendState;
