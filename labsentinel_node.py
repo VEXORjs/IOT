@@ -11,6 +11,9 @@ import time
 import cv2
 import paho.mqtt.client as mqtt
 from transitions import Machine
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
 
 
 def hash_pin(pin: str, salt: str = "labsentinel_v1") -> str:

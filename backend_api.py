@@ -5,6 +5,7 @@ import os
 import time
 import uuid
 from typing import Literal
+import httpx
 
 import cv2
 from fastapi import FastAPI, HTTPException
@@ -404,6 +405,20 @@ async def record_scenario_run(run: ScenarioRunRequest):
     if not saved:
         raise HTTPException(status_code=503, detail="Nie udało się zapisać przebiegu scenariusza w InfluxDB.")
     return {"status": "recorded", "scenario_id": run.scenario_id}
+
+
+
+EDGE_API_URL = os.getenv("EDGE_API_URL", "http://labsentinel_app:8001")
+
+@app.get("/api/buffer")
+async def get_buffer(limit: int = 20):
+    async with httpx.AsyncClient(timeout=2.0) as client:
+        try:
+            res = await client.get(f"{EDGE_API_URL}/buffer", params={"limit": limit})
+            res.raise_for_status()
+            return res.json()
+        except httpx.HTTPError as e:
+            raise HTTPException(status_code=503, detail=f"Brak dostępu do bufora węzła: {e}")
 
 
 @app.post("/api/command")
