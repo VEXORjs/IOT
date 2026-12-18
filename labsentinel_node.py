@@ -106,11 +106,30 @@ class VideoMotionDetector:
                 self.cap.release()
 
 
+class BufferFullError(Exception):
+    """The offline buffer cannot accept another message without exceeding its size limit."""
+
+
 class OfflineBuffer:
     """Trwały outbox SQLite; wpisy są usuwane dopiero po potwierdzeniu zapisu do InfluxDB."""
 
-    def __init__(self, db_path: str, max_telemetry: int | None = None, retry_interval: float = 5.0):
+    DEFAULT_MAX_SIZE_BYTES = 64 * 1024 * 1024
+    ROW_OVERHEAD_BYTES = 32
+
+    def __init__(
+        self,
+        db_path: str,
+        max_telemetry: int | None = None,
+        retry_interval: float = 5.0,
+        max_size_bytes: int = DEFAULT_MAX_SIZE_BYTES,
+    ):
+        if max_size_bytes <= 0:
+            raise ValueError("max_size_bytes must be greater than zero")
+        if max_telemetry is not None and max_telemetry <= 0:
+            raise ValueError("max_telemetry must be greater than zero")
         self.retry_interval = retry_interval
+        self.max_telemetry = max_telemetry
+        self.max_size_bytes = max_size_bytes
         self.lock = threading.Lock()
         self.db = sqlite3.connect(db_path, timeout=10.0, check_same_thread=False)
         with self.lock:
@@ -132,6 +151,7 @@ class OfflineBuffer:
                     f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_message_id_idx "
                     f"ON {table}(message_id)"
                 )
+            self._make_room_unlocked(0, incoming_table=None, strict=False)
             self.db.commit()
 
     def _migrate_legacy_rows(self, table: str):
@@ -158,13 +178,75 @@ class OfflineBuffer:
         payload["_message_id"] = message_id
         payload_json = json.dumps(payload)
         table = "events" if critical else "telemetry"
-        with self.lock:
-            self.db.execute(
-                f"INSERT INTO {table}(topic, payload, message_id, sent_at, retain) VALUES (?, ?, ?, NULL, ?)",
-                (topic, payload_json, message_id, int(retain)),
+        incoming_size = self._row_size(topic, payload_json)
+        if incoming_size > self.max_size_bytes:
+            raise BufferFullError(
+                f"Wiadomość ma {incoming_size} B, limit bufora wynosi {self.max_size_bytes} B."
             )
-            self.db.commit()
+        with self.lock:
+            try:
+                self._make_room_unlocked(incoming_size, incoming_table=table)
+                self.db.execute(
+                    f"INSERT INTO {table}(topic, payload, message_id, sent_at, retain) VALUES (?, ?, ?, NULL, ?)",
+                    (topic, payload_json, message_id, int(retain)),
+                )
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
         return message_id
+
+    @classmethod
+    def _row_size(cls, topic: str, payload: str) -> int:
+        return len(topic.encode("utf-8")) + len(payload.encode("utf-8")) + cls.ROW_OVERHEAD_BYTES
+
+    def _size_bytes_unlocked(self) -> int:
+        total = 0
+        for table in ("telemetry", "events"):
+            total += self.db.execute(
+                f"SELECT COALESCE(SUM(COALESCE(length(CAST(topic AS BLOB)), 0) + "
+                "COALESCE(length(CAST(payload AS BLOB)), 0) + ?), 0) "
+                f"FROM {table}",
+                (self.ROW_OVERHEAD_BYTES,),
+            ).fetchone()[0]
+        return total
+
+    def _make_room_unlocked(self, incoming_size: int, incoming_table: str | None, strict: bool = True):
+        current_size = self._size_bytes_unlocked()
+        telemetry_count = self.db.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0]
+        while True:
+            over_size = current_size + incoming_size > self.max_size_bytes
+            over_count = (
+                incoming_table == "telemetry"
+                and self.max_telemetry is not None
+                and telemetry_count >= self.max_telemetry
+            )
+            if not over_size and not over_count:
+                break
+            row = self.db.execute(
+                "SELECT id, COALESCE(length(CAST(topic AS BLOB)), 0) + "
+                "COALESCE(length(CAST(payload AS BLOB)), 0) + ? "
+                "FROM telemetry ORDER BY id ASC LIMIT 1",
+                (self.ROW_OVERHEAD_BYTES,),
+            ).fetchone()
+            if row is None:
+                break
+            row_id, row_size = row
+            self.db.execute("DELETE FROM telemetry WHERE id = ?", (row_id,))
+            current_size -= row_size
+            telemetry_count -= 1
+
+        over_size = current_size + incoming_size > self.max_size_bytes
+        over_count = (
+            incoming_table == "telemetry"
+            and self.max_telemetry is not None
+            and telemetry_count >= self.max_telemetry
+        )
+        if strict and (over_size or over_count):
+            raise BufferFullError(
+                f"Bufor pełny ({current_size} B zajęte, limit {self.max_size_bytes} B); "
+                "nie można zachować wiadomości bez usuwania zdarzeń krytycznych."
+            )
 
     def flush(self, client: mqtt.Client):
         retry_before = time.time() - self.retry_interval
@@ -208,6 +290,10 @@ class OfflineBuffer:
             t = self.db.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0]
             e = self.db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
         return {"telemetry": t, "events": e}
+
+    def size_bytes(self) -> int:
+        with self.lock:
+            return self._size_bytes_unlocked()
 
     def close(self):
         with self.lock:
@@ -335,7 +421,10 @@ class LabSentinelNode:
         base_data = "/app/data" if os.path.isdir("/app/data") else "."
         base_ev = evidence_dir or ("/app/evidence" if os.path.isdir("/app/evidence") else "evidence")
 
-        self.buffer = OfflineBuffer(db_path or os.path.join(base_data, "buffer.db"))
+        self.buffer = OfflineBuffer(
+            db_path or os.path.join(base_data, "buffer.db"),
+            max_size_bytes=int(os.getenv("BUFFER_MAX_SIZE_BYTES", str(OfflineBuffer.DEFAULT_MAX_SIZE_BYTES))),
+        )
         self.video = VideoMotionDetector(video_path=video_path, evidence_dir=base_ev)
         self.actuators = {"light_relay": False, "ventilation_relay": False, "barrier": "CLOSED", "siren_strobe": False}
         self.env_baselines = dict(self.DEFAULT_ENV_BASELINES)
@@ -529,7 +618,11 @@ class LabSentinelNode:
             self._render_lcd()
 
     def _send(self, topic: str, payload_dict: dict, critical: bool = False, retain: bool = False):
-        self.buffer.enqueue(topic, payload_dict, critical=critical, retain=retain)
+        try:
+            self.buffer.enqueue(topic, payload_dict, critical=critical, retain=retain)
+        except BufferFullError as exc:
+            print(f"[BUFFER] Nie zapisano wiadomości {topic}: {exc}")
+            return None
         if self.is_connected:
             self.buffer.flush(self.client)
 

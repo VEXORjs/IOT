@@ -109,6 +109,7 @@ services:
       - MQTT_CA_CERT=/app/certs/ca.crt
       - EDGE_API_PORT=8001
       - EDGE_API_TOKEN=${EDGE_API_TOKEN:-labsentinel-internal-edge-token}
+      - BUFFER_MAX_SIZE_BYTES=${BUFFER_MAX_SIZE_BYTES:-67108864}
     volumes:
       - "./app-data:/app/data"
       - "./evidence:/app/evidence"

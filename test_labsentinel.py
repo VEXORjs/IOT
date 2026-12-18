@@ -371,6 +371,58 @@ def test_offline_buffer_migrates_existing_rows_without_dropping_them(tmp_path):
         buffer.close()
 
 
+def test_offline_buffer_byte_limit_evicts_oldest_telemetry_before_events(tmp_path):
+    from labsentinel_node import OfflineBuffer
+
+    buffer = OfflineBuffer(str(tmp_path / "limited_buffer.db"), max_size_bytes=500)
+    topic = "labs/lab_test/hardware/environment"
+    try:
+        first_id = buffer.enqueue(topic, {"value": "a" * 100})
+        event_id = buffer.enqueue(
+            "labs/lab_test/events/state",
+            {"state": "ALARM", "details": "b" * 50},
+            critical=True,
+        )
+        latest_id = buffer.enqueue(topic, {"value": "c" * 100})
+
+        assert buffer.size_bytes() <= 500
+        assert buffer.db.execute(
+            "SELECT COUNT(*) FROM telemetry WHERE message_id = ?", (first_id,)
+        ).fetchone()[0] == 0
+        assert buffer.db.execute(
+            "SELECT COUNT(*) FROM events WHERE message_id = ?", (event_id,)
+        ).fetchone()[0] == 1
+        assert buffer.db.execute(
+            "SELECT COUNT(*) FROM telemetry WHERE message_id = ?", (latest_id,)
+        ).fetchone()[0] == 1
+    finally:
+        buffer.close()
+
+
+def test_offline_buffer_rejects_oversized_critical_event_without_dropping_existing_data(tmp_path):
+    from labsentinel_node import BufferFullError, OfflineBuffer
+
+    buffer = OfflineBuffer(str(tmp_path / "full_buffer.db"), max_size_bytes=300)
+    try:
+        event_id = buffer.enqueue(
+            "labs/lab_test/events/state", {"state": "ARMED"}, critical=True
+        )
+
+        with pytest.raises(BufferFullError):
+            buffer.enqueue(
+                "labs/lab_test/events/state",
+                {"state": "ALARM", "details": "x" * 1000},
+                critical=True,
+            )
+
+        assert buffer.db.execute(
+            "SELECT COUNT(*) FROM events WHERE message_id = ?", (event_id,)
+        ).fetchone()[0] == 1
+        assert buffer.counts() == {"telemetry": 0, "events": 1}
+    finally:
+        buffer.close()
+
+
 def test_edge_outbox_is_removed_only_after_influx_ack(node, monkeypatch):
     from types import SimpleNamespace
 

@@ -19,7 +19,7 @@ System składa się z 6 kontenerów zarządzanych przez **Docker Compose**:
 
 Węzeł brzegowy pracuje w oparciu o 6-stanową maszynę stanów (`transitions`), która zachowuje pełną autonomię również po utracie połączenia z brokerem MQTT:
 
-Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego outboxa SQLite (`app-data/buffer.db`), niezależnie od dostępności brokera. Po odzyskaniu MQTT kolejka jest wysyłana ponownie z QoS 1; węzeł usuwa wpisy z telemetrią i zdarzeniami dopiero po ACK backendu potwierdzającym zapis do InfluxDB. Brak ACK powoduje ponowienie, a istniejący `buffer.db` jest migrowany bez usuwania zapisanych rekordów. Zdarzenia RFID/PIN zapisują wyłącznie wynik weryfikacji — bez UID karty i jawnego PIN-u.
+Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego outboxa SQLite (`app-data/buffer.db`), niezależnie od dostępności brokera. Rozmiar kolejki jest ograniczony do 64 MiB domyślnie i można go zmienić zmienną `BUFFER_MAX_SIZE_BYTES` w bajtach. Rozmiar oznacza sumę tematów i payloadów (z narzutem 32 B na wpis), a nie fizyczny rozmiar pliku SQLite. Po zapełnieniu bufora usuwana jest najstarsza telemetria, aby zrobić miejsce na nowe dane; zdarzenia krytyczne nie są automatycznie usuwane. Jeśli miejsca nie da się zwolnić bez usunięcia zdarzenia, nowy wpis jest odrzucany i błąd pojawia się w logu węzła. Normalnie wpisy są usuwane po ACK backendu potwierdzającym zapis do InfluxDB; brak ACK powoduje ponowienie, z wyjątkiem telemetrii odrzuconej przy przepełnieniu. Istniejący `buffer.db` jest migrowany bez usuwania zapisanych rekordów, ale przy starcie nadmiarowa telemetria może zostać usunięta, a zdarzenia są zachowywane. Zdarzenia RFID/PIN zapisują wyłącznie wynik weryfikacji — bez UID karty i jawnego PIN-u.
 
 | Stan | Opis | Światło (przekaźnik / lx) | Hałas (dB) | Wentylacja | Bariera | Syrena |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -64,6 +64,7 @@ Wszystkie wiadomości publikowane przez węzeł trafiają najpierw do trwałego 
 
 * Zainstalowany **Docker** oraz **Docker Compose** (v2+).
 * Plik `people-detection.mp4` umieszczony w katalogu głównym projektu.
+* Opcjonalnie `BUFFER_MAX_SIZE_BYTES` w `.env`, aby zmienić domyślny limit outboxa `67108864` B (64 MiB).
 
 ### Uruchomienie jednym poleceniem
 
